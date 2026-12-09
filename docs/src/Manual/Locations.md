@@ -197,7 +197,7 @@ Locations can define their commodity nodes directly in `locations.json`, or rece
 
 ### Location File
 
-The `Location` file is a JSON file containing a list of location objects. Each object requires a unique `id` containing a nonempty string and may include `commodities` and `constraints` objects. Location constraints use the existing [grouped capacity constraint format](@ref "Grouped Capacity Constraints"). A location name string is shorthand for an object containing only `id`; both forms are normalized and validated the same way. Its default location is `system/locations.json`.
+The `Location` file is a JSON file containing a list of location objects. Each object requires a unique `id` containing a nonempty string and may include `commodities` and `constraints` objects. Location constraints use the existing [grouped capacity constraint format](@ref "Grouped Capacity Constraints"), or the `budget` object of an [investment credit budget](@ref investment_credit_budget). A location name string is shorthand for an object containing only `id`; both forms are normalized and validated the same way. Its default location is `system/locations.json`.
 
 For example, these entries mix shorthand names and location objects:
 
