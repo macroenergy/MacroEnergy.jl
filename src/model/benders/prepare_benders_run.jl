@@ -1,27 +1,33 @@
+# Benders uses a common subperiod grid. Keep Electricity as the reference when present.
+function benders_time_data(system::System)
+    return get(system.time_data, :Electricity) do
+        first(values(system.time_data))
+    end
+end
+
 function generate_decomposed_system(periods_full::Vector{System})
     
-    number_of_subperiods = sum(length(system.time_data[:Electricity].subperiods) for system in periods_full);
+    number_of_subperiods = sum(length(benders_time_data(system).subperiods) for system in periods_full)
 
     system_decomp = Vector{System}(undef,number_of_subperiods)
     subperiod_count = 0;
 
     for system in periods_full
-        period_index = system.time_data[:Electricity].period_index;
-        number_of_subperiods_per_period = length(system.time_data[:Electricity].subperiods);
-        for i in 1:number_of_subperiods_per_period
+        reference_time = benders_time_data(system)
+        for i in eachindex(reference_time.subperiods)
             subperiod_count = subperiod_count + 1;
             system_decomp[subperiod_count] = deepcopy(system)
-            w = system.time_data[:Electricity].subperiod_indices[i];
-            subperiod_w = system.time_data[:Electricity].subperiods[i];
-            weight_w = system.time_data[:Electricity].subperiod_weights[w];
-            subperiod_map = system.time_data[:Electricity].subperiod_map;
+            w = reference_time.subperiod_indices[i];
+            subperiod_w = reference_time.subperiods[i];
+            weight_w = reference_time.subperiod_weights[w];
+            subperiod_map = reference_time.subperiod_map;
             modeled_subperiods_all = collect(keys(subperiod_map));
             for c in keys(system.time_data)
                 system_decomp[subperiod_count].time_data[c].time_interval = subperiod_w
                 system_decomp[subperiod_count].time_data[c].subperiod_weights = Dict(w => weight_w)
                 system_decomp[subperiod_count].time_data[c].subperiods = [subperiod_w]
                 system_decomp[subperiod_count].time_data[c].subperiod_indices = [w]
-                system_decomp[subperiod_count].time_data[c].period_index = period_index
+                system_decomp[subperiod_count].time_data[c].period_index = reference_time.period_index
                 modeled_subperiods = modeled_subperiods_all[findall(subperiod_map[x]==w for x in modeled_subperiods_all)] 
                 system_decomp[subperiod_count].time_data[c].subperiod_map = Dict(n => w for n in modeled_subperiods) 
             end
@@ -36,8 +42,9 @@ function get_period_to_subproblem_mapping(periods::Vector{System})
     period_to_subproblem_map = Dict{Int64,Vector{Int64}}()
     subperiod_count = 0;
     for system in periods
-        period_index = system.time_data[:Electricity].period_index;
-        number_of_subperiods_per_period = length(system.time_data[:Electricity].subperiods);       
+        reference_time = benders_time_data(system)
+        period_index = reference_time.period_index;
+        number_of_subperiods_per_period = length(reference_time.subperiods);
         for i in 1:number_of_subperiods_per_period
             subperiod_count = subperiod_count + 1; 
             if haskey(period_to_subproblem_map, period_index)

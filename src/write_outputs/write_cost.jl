@@ -367,10 +367,10 @@ end
 
 function create_discounted_cost_expressions!(model::Model, system::System, settings::NamedTuple)
     
-    period_index = system.time_data[:Electricity].period_index;
+    system_period_index = period_index(system)
     discount_rate = settings.DiscountRate
     period_lengths = collect(settings.PeriodLengths)
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
     
     unregister(model,:eDiscountedFixedCost)
@@ -386,17 +386,17 @@ function create_discounted_cost_expressions!(model::Model, system::System, setti
         
         model[:eDiscountedInvestmentFixedCost] = discount_factor * model[:eInvestmentFixedCost]
         
-        model[:eDiscountedFixedCost] = model[:eDiscountedInvestmentFixedCost] + model[:eOMFixedCostByPeriod][period_index]
+        model[:eDiscountedFixedCost] = model[:eDiscountedInvestmentFixedCost] + model[:eOMFixedCostByPeriod][system_period_index]
 
     else
         # Perfect foresight (Monolithic or Benders): full horizon costs already in model
-        model[:eDiscountedFixedCost] = model[:eFixedCostByPeriod][period_index]
+        model[:eDiscountedFixedCost] = model[:eFixedCostByPeriod][system_period_index]
     end
 
     if !isa(settings[:SolutionAlgorithm], Benders)
         ### For Benders, variable costs are discounted within the subproblems
         unregister(model,:eDiscountedVariableCost)
-        model[:eDiscountedVariableCost] = model[:eVariableCostByPeriod][period_index]
+        model[:eDiscountedVariableCost] = model[:eVariableCostByPeriod][system_period_index]
     end
 end
 
@@ -404,7 +404,7 @@ function compute_undiscounted_costs!(model::Model, system::System, settings::Nam
     
     period_lengths = collect(settings.PeriodLengths)
     discount_rate = settings.DiscountRate
-    period_index = system.time_data[:Electricity].period_index;
+    system_period_index = period_index(system)
 
     undo_discount_fixed_costs!(system, settings)
     unregister(model,:eFixedCost)
@@ -415,10 +415,10 @@ function compute_undiscounted_costs!(model::Model, system::System, settings::Nam
     model[:eFixedCost] = model[:eInvestmentFixedCost] + model[:eOMFixedCost] 
 
     if !isa(solution_algorithm(settings[:SolutionAlgorithm]), Benders) 
-        period_start_year = total_years(period_lengths[1:period_index-1])
+        period_start_year = total_years(period_lengths[1:system_period_index-1])
         discount_factor = present_value_factor(discount_rate, period_start_year)
-        opexmult = present_value_annuity_factor(discount_rate, period_lengths[period_index])
-        model[:eVariableCost] = period_lengths[period_index] * model[:eVariableCostByPeriod][period_index] / (discount_factor * opexmult)
+        opexmult = present_value_annuity_factor(discount_rate, period_lengths[system_period_index])
+        model[:eVariableCost] = period_lengths[system_period_index] * model[:eVariableCostByPeriod][system_period_index] / (discount_factor * opexmult)
     end
 end
 
@@ -721,13 +721,13 @@ function get_detailed_costs(system::System, settings::NamedTuple, scaling::Float
     end
 
     # Apply discounting
-    period_index = system.time_data[:Electricity].period_index
+    system_period_index = period_index(system)
     discount_rate = settings.DiscountRate
     period_lengths = settings.PeriodLengths
-    period_length = period_lengths[period_index]
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_length = period_lengths[system_period_index]
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
-    opexmult = present_value_annuity_factor(discount_rate, period_lengths[period_index])
+    opexmult = present_value_annuity_factor(discount_rate, period_lengths[system_period_index])
 
     is_fixed_cost = [category in FIXED_COST_CATEGORIES for category in categories]
     is_variable_cost = [category in VARIABLE_OPERATING_COST_CATEGORIES for category in categories]
@@ -775,13 +775,13 @@ function get_detailed_costs_benders(
     fixed_costs = get_fixed_costs_benders(system, settings, scaling)
 
     # Apply discounting to operational costs if needed
-    period_index = system.time_data[:Electricity].period_index
+    system_period_index = period_index(system)
     discount_rate = settings.DiscountRate
     period_lengths = settings.PeriodLengths
-    period_length = period_lengths[period_index]
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_length = period_lengths[system_period_index]
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
-    opexmult = present_value_annuity_factor(discount_rate, period_lengths[period_index])
+    opexmult = present_value_annuity_factor(discount_rate, period_lengths[system_period_index])
 
     if isempty(operational_costs)
         return (discounted=fixed_costs.discounted, undiscounted=fixed_costs.undiscounted)
@@ -862,10 +862,10 @@ function get_fixed_costs_benders(system::System, settings::NamedTuple, scaling::
     end
 
     # Apply discounting to fixed costs
-    period_index = system.time_data[:Electricity].period_index
+    system_period_index = period_index(system)
     discount_rate = settings.DiscountRate
     period_lengths = settings.PeriodLengths
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
 
     # Investment/FixedOM values hold pv_period_* * capacity (PV at period start)

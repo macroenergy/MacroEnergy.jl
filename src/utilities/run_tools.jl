@@ -232,7 +232,7 @@ function _run_case_impl(
         # If Benders, create processes for subproblems optimization
         if isa(solution_algorithm(case), Benders)
             if case.settings.BendersSettings[:Distributed]
-                number_of_subproblems = sum(length(system.time_data[:Electricity].subperiods) for system in case.systems)
+                number_of_subproblems = sum(length(benders_time_data(system).subperiods) for system in case.systems)
                 start_distributed_processes!(case_path, number_of_subproblems)
             end
         end

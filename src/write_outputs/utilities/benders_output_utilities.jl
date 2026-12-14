@@ -41,14 +41,14 @@ function compute_benders_variable_costs(subop_sol::Dict, subop_indices::Vector{I
 
     period_lengths = collect(settings.PeriodLengths)
     discount_rate = settings.DiscountRate
-    period_index = system.time_data[:Electricity].period_index;
+    system_period_index = period_index(system)
 
     discounted_variable_cost = sum(subop_sol[w].op_cost for w in subop_indices)
 
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
-    opexmult = present_value_annuity_factor(discount_rate, period_lengths[period_index])
-    variable_cost = period_lengths[period_index] * discounted_variable_cost / (discount_factor * opexmult)
+    opexmult = present_value_annuity_factor(discount_rate, period_lengths[system_period_index])
+    variable_cost = period_lengths[system_period_index] * discounted_variable_cost / (discount_factor * opexmult)
 
     return variable_cost, discounted_variable_cost
 end
@@ -418,7 +418,7 @@ function collect_local_slack_vars(subproblems_local::Vector{Dict{Any,Any}})
     for i in eachindex(subproblems_local)
         system = subproblems_local[i][:system_local]
         for node in filter(n -> n isa Node, system.locations)
-            period_index = system.time_data[:Electricity].period_index
+            system_period_index = period_index(system)
             for slack_vars_key in keys(policy_slack_vars(node))
                 # Create tuple key with (node_id, slack_vars_key) to keep track of the metadata
                 key = (node.id, slack_vars_key)
@@ -428,7 +428,7 @@ function collect_local_slack_vars(subproblems_local::Vector{Dict{Any,Any}})
                 axis_dict = densearray_to_dict(slack_array)
                 
                 # Ensure period_index dict exists
-                period_dict = get!(slack_vars, period_index, Dict{Tuple{Symbol, Symbol}, Dict{Int64, Float64}}())
+                period_dict = get!(slack_vars, system_period_index, Dict{Tuple{Symbol, Symbol}, Dict{Int64, Float64}}())
                 
                 # Merge axis dictionaries (different subproblems have different time indices)
                 if haskey(period_dict, key)
@@ -584,7 +584,7 @@ function collect_local_constraint_duals(
     
     for i in eachindex(subproblems_local)
         system = subproblems_local[i][:system_local]
-        period_index = system.time_data[:Electricity].period_index
+        system_period_index = period_index(system)
         
         for node in filter(n -> n isa Node, system.locations)
             # Find BalanceConstraint on this node
@@ -602,11 +602,11 @@ function collect_local_constraint_duals(
             ismissing(duals_dict) && continue
             
             # Ensure period and node dicts exist
-            if !haskey(constraint_duals, period_index)
-                constraint_duals[period_index] = Dict{Symbol, Dict{Symbol, Dict}}()
+            if !haskey(constraint_duals, system_period_index)
+                constraint_duals[system_period_index] = Dict{Symbol, Dict{Symbol, Dict}}()
             end
-            if !haskey(constraint_duals[period_index], node.id)
-                constraint_duals[period_index][node.id] = Dict{Symbol, Dict}()
+            if !haskey(constraint_duals[system_period_index], node.id)
+                constraint_duals[system_period_index][node.id] = Dict{Symbol, Dict}()
             end
             
             # For each balance equation, store duals as time_idx => value
@@ -616,10 +616,10 @@ function collect_local_constraint_duals(
                 dual_dict = Dict(time_indices[i] => dual_values[i] for i in eachindex(time_indices))
                 
                 # Merge time dictionaries (different subproblems have different time indices)
-                if haskey(constraint_duals[period_index][node.id], balance_id)
-                    merge!(constraint_duals[period_index][node.id][balance_id], dual_dict)
+                if haskey(constraint_duals[system_period_index][node.id], balance_id)
+                    merge!(constraint_duals[system_period_index][node.id][balance_id], dual_dict)
                 else
-                    constraint_duals[period_index][node.id][balance_id] = dual_dict
+                    constraint_duals[system_period_index][node.id][balance_id] = dual_dict
                 end
             end
         end
