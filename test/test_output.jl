@@ -1307,17 +1307,6 @@ function test_writing_output()
             variable_om_cost(edge_to_transformation) * value(flow(edge_to_transformation, t))
             for t in time_interval(edge_to_transformation)
         )
-        fuel_raw_transformation = sum(
-            subperiod_weight(edge_to_transformation, current_subperiod(edge_to_transformation, t)) * price(start_vertex(edge_to_transformation), t) * value(flow(edge_to_transformation, t))
-            for t in time_interval(edge_to_transformation)
-        )
-        fuel_raw_storage = sum(
-            subperiod_weight(edge_to_storage, current_subperiod(edge_to_storage, t)) * price(start_vertex(edge_to_storage), t) * value(flow(edge_to_storage, t))
-            for t in time_interval(edge_to_storage)
-        )
-        # Note: edge_between_nodes (edge1) is not part of any system asset and is not
-        # returned by get_edges(system), so it does not contribute to attributed fuel costs.
-        fuel_raw_total = fuel_raw_transformation + fuel_raw_storage
         supply_raw_total = sum(
             subperiod_weight(node1, current_subperiod(node1, t)) * price_supply(node1, s, t) * value(supply_flow(node1, s, t))
             for s in supply_segments(node1), t in time_interval(node1)
@@ -1350,8 +1339,8 @@ function test_writing_output()
         @test detailed_undisc.value[detailed_undisc.category .== :Investment] ≈ [inv_cf * new_cap_val]
         # VariableOM: raw * period_length
         @test detailed_undisc.value[detailed_undisc.category .== :VariableOM] ≈ [variable_om_raw * period_length]
-        @test sum(detailed_undisc.value[detailed_undisc.category .== :Fuel]) ≈ fuel_raw_total * period_length
-        @test sum(detailed_undisc.value[detailed_undisc.category .== :Supply]) ≈ (supply_raw_total - fuel_raw_total) * period_length
+        @test :Fuel ∉ detailed_undisc.category
+        @test sum(detailed_undisc.value[detailed_undisc.category .== :Supply]) ≈ supply_raw_total * period_length
         # NonServedDemand: raw * period_length (from nodes with non_served_demand)
         @test sum(detailed_undisc.value[detailed_undisc.category .== :NonServedDemand]) ≈ nsd_raw_total * period_length
 
@@ -1367,8 +1356,8 @@ function test_writing_output()
         @test detailed_disc.value[detailed_disc.category .== :Investment] ≈ [inv_pv]
         # VariableOM: raw * discount_factor * opexmult
         @test detailed_disc.value[detailed_disc.category .== :VariableOM] ≈ [variable_om_raw * discount_factor * opexmult]
-        @test sum(detailed_disc.value[detailed_disc.category .== :Fuel]) ≈ fuel_raw_total * discount_factor * opexmult
-        @test sum(detailed_disc.value[detailed_disc.category .== :Supply]) ≈ (supply_raw_total - fuel_raw_total) * discount_factor * opexmult
+        @test :Fuel ∉ detailed_disc.category
+        @test sum(detailed_disc.value[detailed_disc.category .== :Supply]) ≈ supply_raw_total * discount_factor * opexmult
         # NonServedDemand: raw * discount_factor * opexmult
         @test sum(detailed_disc.value[detailed_disc.category .== :NonServedDemand]) ≈ nsd_raw_total * discount_factor * opexmult
 

@@ -273,6 +273,9 @@ function write_period_outputs(
     settings::NamedTuple
 )
     scaling = parameter_scaling_factor(settings)
+    price_fuel_at_margin = output_enabled(system, :Costs) &&
+        any(node -> !isempty(supply_segments(node)), get_nodes(system))
+    price_fuel_at_margin && ensure_duals_available!(model)
 
     # Capacity results (always collected, since the cross-period capacity summary needs them)
     capacity_results = output_enabled(system, :Capacity) ?
@@ -316,7 +319,7 @@ function write_period_outputs(
     # Scaling factor to account for discounting duals in multi-period models
     var_cost_discount = compute_variable_cost_discount_scaling(period_idx, settings)
     if output_enabled(system, :Duals)
-        ensure_duals_available!(model)
+        price_fuel_at_margin || ensure_duals_available!(model)
         write_duals(results_dir, system, scaling, var_cost_discount)
     end
 

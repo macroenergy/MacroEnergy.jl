@@ -159,7 +159,7 @@ Supported keys: `Capacity`, `CapacitySummary`, `Capex`, `Costs`, `Curtailment`, 
 }
 ```
 
-Supported keys are the same as for `OutputFormat`. `Duals` covers `balance_duals` and `co2_cap_duals`. Switching it off also skips the extra solve that Macro runs to compute duals when the model has integer variables. Switching off an output also skips its file in `full_time_series/`. `Costs` covers all six cost files (discounted and undiscounted, totals and breakdowns by type and zone).
+Supported keys are the same as for `OutputFormat`. `Duals` covers `balance_duals` and `co2_cap_duals`. Marginal fuel pricing in the cost breakdown also uses balance duals. When either output requires duals for a model with integer variables, Macro can fix those variables and solve again for prices. Switching off an output also skips its file in `full_time_series/`. `Costs` covers all six cost files (discounted and undiscounted, totals and breakdowns by type and zone).
 
 Each period of a multi-period case loads its own `macro_settings.json` (the `settings` entry of each system in `system_data.json`). To get a time series only for some periods (for example, hourly flows only for the final period), point those periods to a settings file that enables it, and point the other periods to one that switches it off. The cross-period `capacity_summary` uses the first period's settings.
 

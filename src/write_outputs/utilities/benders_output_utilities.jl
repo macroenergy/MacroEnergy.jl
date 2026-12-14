@@ -62,18 +62,17 @@ are `Vector{DataFrame}` with one element per Benders subproblem.
 """
 function collect_data_from_subproblems(settings::NamedTuple, subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, scaling::Float64)
     if settings.BendersSettings[:Distributed]
-        return collect_distributed_data(subproblems, scaling)
+        return collect_distributed_data(subproblems, settings, scaling)
     else
-        return collect_local_data(subproblems, scaling)
+        return collect_local_data(subproblems, settings, scaling)
     end
 end
-
 
 """
 Collect all data from distributed Benders subproblems.
 Returns a `SubproblemsData` with one DataFrame per Benders subproblem in each field.
 """
-function collect_distributed_data(subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, scaling::Float64)
+function collect_distributed_data(subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, settings::NamedTuple, scaling::Float64)
     p_id = workers()
     np_id = length(p_id)
     result_chunks = Vector{Vector{NamedTuple}}(undef, np_id)
@@ -81,7 +80,7 @@ function collect_distributed_data(subproblems::Union{Vector{Dict{Any,Any}},Distr
     @sync for i in 1:np_id
         @async result_chunks[i] = @fetchfrom p_id[i] begin
             local_subproblems = DistributedArrays.localpart(subproblems)
-            [extract_subproblem_results(sp[:system_local], scaling) for sp in local_subproblems]
+            [extract_subproblem_results(sp[:system_local], settings, scaling) for sp in local_subproblems]
         end
     end
 
@@ -93,13 +92,13 @@ end
 Collect all data from local Benders subproblems.
 Returns a `SubproblemsData` with one DataFrame per Benders subproblem in each field.
 """
-function collect_local_data(subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, scaling::Float64)
+function collect_local_data(subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, settings::NamedTuple, scaling::Float64)
     n = length(subproblems)
     results = SubproblemsData(n)
 
     for i in eachindex(subproblems)
         system = subproblems[i][:system_local]
-        results[i] = extract_subproblem_results(system, scaling)
+        results[i] = extract_subproblem_results(system, settings, scaling)
     end
 
     return results
@@ -192,7 +191,7 @@ losses(subproblems_data::SubproblemsData) = subproblems_data.losses
 operational_costs(subproblems_data::SubproblemsData) = subproblems_data.operational_costs
 
 """
-    extract_subproblem_results(system::System, scaling::Float64)
+    extract_subproblem_results(system::System, settings::NamedTuple, scaling::Float64)
 
 Extract all results from a subproblem by iterating through edges, storages, and nodes.
 
@@ -206,23 +205,21 @@ Returns a NamedTuple containing:
 
 # Arguments
 - `system::System`: The system to extract results from
+- `settings::NamedTuple`: Case settings used to normalize marginal prices
 - `scaling::Float64`: Scaling factor for values
 """
-function extract_subproblem_results(system::System, scaling::Float64)
+function extract_subproblem_results(system::System, settings::NamedTuple, scaling::Float64)
     # Get edges and storages with their asset mappings
     edges, edge_asset_map = get_edges(system, return_ids_map=true)
     storages, storage_asset_map = get_storages(system, return_ids_map=true)
-    # Nodes that can have operational costs (NSD, supply, and/or slack)
+    # Nodes that can have penalties or non-served demand
     nodes_with_costs = filter(get_nodes(system)) do n
-        !isempty(non_served_demand(n)) ||
-        !isempty(supply_segments(n)) ||
-        !isempty(policy_slack_vars(n))
+        !isempty(non_served_demand(n)) || !isempty(policy_slack_vars(n))
     end
 
     # Initialize collectors for flows and costs
     flow_dfs = DataFrame[]
-    cost_rows = NamedTuple{(:zone, :type, :category, :value),Tuple{String,String,Symbol,Float64}}[]
-    attributed_fuel_cost_by_node = Dict{Symbol,Float64}()
+    cost_rows = DetailedCostRow[]
 
     # Extract flows and compute operational costs for edges
     for e in edges
@@ -234,17 +231,10 @@ function extract_subproblem_results(system::System, scaling::Float64)
 
         # Compute operational costs
         vom_cost = compute_variable_om_cost(e)
-        fuel_cost = compute_fuel_cost(e)
         startup_cost_val = compute_startup_cost(e)
-
-        if fuel_cost > 0 && isa(start_vertex(e), Node)
-            source_node = start_vertex(e)
-            attributed_fuel_cost_by_node[id(source_node)] = get(attributed_fuel_cost_by_node, id(source_node), 0.0) + fuel_cost
-        end
 
         # Store aggregated costs (only non-zero, with scaling)
         vom_cost != 0 && push!(cost_rows, (zone=zone, type=asset_type, category=:VariableOM, value=vom_cost * scaling^2))
-        fuel_cost > 0 && push!(cost_rows, (zone=zone, type=asset_type, category=:Fuel, value=fuel_cost * scaling^2))
         startup_cost_val > 0 && push!(cost_rows, (zone=zone, type=asset_type, category=:Startup, value=startup_cost_val * scaling^2))
     end
 
@@ -254,7 +244,7 @@ function extract_subproblem_results(system::System, scaling::Float64)
     # Extract storage levels
     storage_levels_df = get_optimal_storage_level(storages, scaling; storage_asset_map)
 
-    # Extract NSD and compute NSD/Supply/Slack costs for nodes
+    # Extract NSD and compute penalties for nodes
     nsd_dfs = DataFrame[]
     for node in nodes_with_costs
         zone = get_zone_name(node)
@@ -267,15 +257,18 @@ function extract_subproblem_results(system::System, scaling::Float64)
         nsd_cost = compute_nsd_cost(node)
         nsd_cost > 0 && push!(cost_rows, (zone=zone, type=node_type, category=:NonServedDemand, value=nsd_cost * scaling^2))
 
-        # Supply cost
-        supply_cost = compute_residual_supply_cost(node, get(attributed_fuel_cost_by_node, id(node), 0.0))
-        supply_cost > 0 && push!(cost_rows, (zone=zone, type=node_type, category=:Supply, value=supply_cost * scaling^2))
-
         # Slack cost
         slack_cost = compute_slack_cost(node)
         slack_cost > 0 && push!(cost_rows, (zone=zone, type=node_type, category=:UnmetPolicyPenalty, value=slack_cost * scaling^2))
     end
     nsd_df = isempty(nsd_dfs) ? DataFrame() : reduce(vcat, nsd_dfs)
+
+    if output_enabled(system, :Costs)
+        discount = compute_variable_cost_discount_scaling(period_index(system), settings)
+        for row in supply_and_fuel_costs(system, edges, edge_asset_map, discount)
+            push!(cost_rows, merge(row, (value=row.value * scaling^2,)))
+        end
+    end
 
     # Build operational costs DataFrame
     operational_costs_df = isempty(cost_rows) ?

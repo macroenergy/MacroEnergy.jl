@@ -337,35 +337,50 @@ end
                 "NumberOfSubperiods": 1
             },
             "locations": [{
-                "id": "gas_zone",
+                "id": "upstream_zone",
                 "commodities": {"NaturalGas": {
                     "constraints": {"BalanceConstraint": true},
-                    "supply": {"seg1": {"price": [3], "max": [10], "min": [0]}}
+                    "supply": {"seg1": {"price": [10], "max": [200], "min": [0]}}
+                }}
+            }, {
+                "id": "transit_zone",
+                "commodities": {"NaturalGas": {
+                    "constraints": {"BalanceConstraint": true},
+                    "supply": {"seg1": {"price": [20], "max": [200], "min": [0]}}
                 }}
             }, {
                 "id": "demand_zone",
                 "commodities": {"NaturalGas": {
                     "constraints": {"BalanceConstraint": true},
-                    "demand": [2, 2]
+                    "demand": [100, 100]
                 }}
             }],
             "nodes": [],
             "assets": [{
                 "type": "TransmissionLink",
-                "instance_data": {
-                    "id": "gas_pipe",
-                    "edges": {"transmission_edge": {
+                "global_data": {"edges": {"transmission_edge": {
                         "commodity": "NaturalGas",
-                        "start_vertex": "gas_zone_NaturalGas",
-                        "end_vertex": "demand_zone_NaturalGas",
                         "unidirectional": false,
                         "has_capacity": true,
                         "can_expand": false,
                         "can_retire": false,
-                        "existing_capacity": 10,
                         "constraints": {"CapacityConstraint": true}
+                }}},
+                "instance_data": [{
+                    "id": "upstream_pipe",
+                    "edges": {"transmission_edge": {
+                        "start_vertex": "upstream_zone_NaturalGas",
+                        "end_vertex": "transit_zone_NaturalGas",
+                        "existing_capacity": 60
                     }}
-                }
+                }, {
+                    "id": "delivery_pipe",
+                    "edges": {"transmission_edge": {
+                        "start_vertex": "transit_zone_NaturalGas",
+                        "end_vertex": "demand_zone_NaturalGas",
+                        "existing_capacity": 200
+                    }}
+                }]
             }]
         }
         """)
@@ -378,10 +393,16 @@ end
                 case, _ = run_small_case(dir)
                 @test Set(keys(only(case.systems).time_data)) == Set([:NaturalGas])
                 results = joinpath(dir, "results_$(lpad(run, 3, '0'))", "results")
-                for group in ("type", "zone")
-                    costs = CSV.read(joinpath(results, "costs_by_$group.csv"), DataFrame)
+                for prefix in ("costs", "undiscounted_costs"), group in ("type", "zone")
+                    costs = CSV.read(joinpath(results, "$(prefix)_by_$group.csv"), DataFrame)
                     total = (costs[!, group] .== "Total") .& (costs.category .== "Total")
-                    @test only(costs[total, :value]) ≈ 12.0
+                    fuel = (costs[!, group] .!= "Total") .& (costs.category .== "Fuel")
+                    adjustment = (costs[!, group] .== "System") .& (costs.category .== "FuelSettlementAdjustment")
+                    @test only(costs[total, :value]) ≈ 2800.0
+                    @test only(costs[fuel, :value]) ≈ 4000.0
+                    @test only(costs[adjustment, :value]) ≈ -1200.0
+                    @test !("Supply" in costs.category)
+                    group == "zone" && @test only(costs[fuel, :zone]) == "demand_zone"
                 end
             end
         end
