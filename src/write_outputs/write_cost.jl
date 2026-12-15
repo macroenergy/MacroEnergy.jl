@@ -386,9 +386,23 @@ function fuel_suppliers_by_commodity(nodes)
 end
 
 """
-Collect modeled supply purchases and, when a pricing discount is provided, fuel
-settlement rows for commodities with priced supply. Retain covered supply as an
-internal category so it can be included in objective validation before reporting.
+    supply_and_fuel_costs(system, edges, edge_asset_map, discount)
+
+Return a vector of `DetailedCostRow` values (`zone`, `type`, `category`, and
+`value`) for commodities with modeled supply. `edge_asset_map` maps edge IDs to
+their owning assets for cost attribution.
+
+With `discount=nothing`, return modeled purchases as `:Supply`. With a discount
+factor, normalize the node balance duals by that factor and the subperiod weight
+to obtain marginal prices. Value served node demand and withdrawals into
+transformation assets at those prices as `:Fuel`. If there are no qualifying
+withdrawals or a required price is unavailable, report `:Supply` for the commodity.
+
+For each settled commodity, report any nonzero difference between modeled supply
+spending and consumer payments as `:FuelSettlementAdjustment` under `System`.
+The adjustment can be negative. The returned `:SupplyCoveredByFuelSettlement`
+rows retain the original spending for objective validation and are filtered out
+of the published cost breakdowns.
 """
 function supply_and_fuel_costs(system::System, edges, edge_asset_map, discount::Union{Nothing,Float64})
     nodes = get_nodes(system)
