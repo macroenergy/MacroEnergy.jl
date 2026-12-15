@@ -46,6 +46,7 @@ and this project follows Julia package versioning through `Project.toml` release
 - Location entries are normalized into a validated `LocationInput` with a required nonempty string ID and optional constraint and commodity dictionaries. Programmatic location dictionaries must use symbol keys, matching parsed JSON inputs; location-name strings remain supported.
 - Location loading now creates each location and its declared nodes before loading independent nodes and assets. Node and location IDs share one namespace, with collisions rejected by both registration methods. Input validation also rejects duplicate commodity nodes within a location and conflicting location assignments as objects are loaded or registered.
 - Multi-System TDR copies configured asset directories to `inputs/system_<n>/assets`, avoiding repeated source directory names such as `assets/assets_1` when the destination is free of other dependencies.
+- `run_case` now chooses default optimizer attributes for the selected solver in Monolithic runs and independently for Benders planning and subproblems. Solvers without package defaults use their own settings. Explicit attribute tuples override the defaults.
 
 ### Documentation
 
