@@ -23,7 +23,7 @@ function finalize_planning_model_objective!(
 )
     model[:eAvailableCapacity] = get_available_capacity(periods)
 
-    period_indices = sort([s.time_data[:Electricity].period_index for s in periods])
+    period_indices = sort(period_index.(periods))
     period_lengths = collect(settings.PeriodLengths)
     discount_rate = settings.DiscountRate
     discount_factor = present_value_factor(discount_rate, period_lengths)

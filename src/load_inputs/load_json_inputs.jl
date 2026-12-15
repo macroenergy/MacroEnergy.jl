@@ -17,16 +17,12 @@
 """
 function load_json_inputs(file_path::AbstractString; rel_path::AbstractString=dirname(file_path), lazy_load::Bool = true)::Dict{Symbol,Any}
     @debug("Loading JSON data from $file_path")
-    json_data = copy(read_json(file_path))
-    # if isempty(json_data)
-    #     return Dict{Symbol, Any}(:path => file_path)
-    # end
+    return load_json_inputs(copy(read_json(file_path)); rel_path, lazy_load)
+end
+
+function load_json_inputs(json_data::Dict{Symbol,Any}; rel_path::AbstractString, lazy_load::Bool)::Dict{Symbol,Any}
     if !lazy_load
-        json_data = eager_load_json_inputs(json_data, rel_path)
-        # if isempty(json_data)
-        #     return Dict{Symbol, Any}(:path => file_path)
-        # end
-        json_data = clean_up_keys(json_data)
+        return clean_up_keys(eager_load_json_inputs(json_data, rel_path))
     end
     return json_data
 end

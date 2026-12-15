@@ -132,8 +132,10 @@ julia> thermal_plant = thermal_plants[1]; # first thermal power plant in the lis
 ## Model Generation and Running
 
 ### `create_optimizer`
-Create an optimizer given a solver, optionally passing also environment and attributes:
+Create an optimizer given a solver, with an optional environment and attributes. Add HiGHS to your active Julia environment with `Pkg.add("HiGHS")` to run this example.
 ```julia
+using HiGHS
+
 optimizer = MacroEnergy.create_optimizer(HiGHS.Optimizer)
 ```
 

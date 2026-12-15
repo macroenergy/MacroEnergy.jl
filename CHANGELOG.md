@@ -16,9 +16,6 @@ and this project follows Julia package versioning through `Project.toml` release
 
 - Added `edge_losses.csv` output file to report the commodity lost on every edge with a nonzero `loss_fraction`, for all solution algorithms and in the full time series (key `Losses` in `OutputLayout`, `OutputFormat` and `WriteOutputs`). Lossy `BidirectionalEdge`s now hold their `flow_pos`/`flow_neg` pair as fields.
 - Fixed `mermaid_diagram` to create explicit placeholder endpoints in its temporary system, preserving asset diagrams with stricter `AutoCreateNodes` endpoint validation. Commodity names also resolve consistently when called from another Julia module.
-
-### Fixed
-
 - Lossy bidirectional edges now split their flow into a single `vFLOWPOS`/`vFLOWNEG` pair shared by both vertex balances.
 - Iterating over `SubproblemsData`, the container for per-subproblem Benders results, no longer yields the first subproblem twice. Written outputs were not affected, since the output writers read its fields directly rather than iterating it.
 - Fixed TDR weights for shared CSV columns so excluded references and references with no matching feature do not increase clustering influence. Total usage counts are retained for provenance; clustering occurrence summaries count included references only.
@@ -30,6 +27,9 @@ and this project follows Julia package versioning through `Project.toml` release
 - Fixed time-domain reduction commodity context for nodes defined within locations, so commodity-scoped feature weights and exclusions apply to inline series and CSV references. Reference exclusions now match actual input context, including file, field, asset, and commodity, even when a generic feature is selected.
 - Fixed `template_location` to support location dictionaries and mixed batches, preserve existing commodity and constraint definitions, and check duplicates by location ID. Conflicting definitions are rejected before writing; new JSON files and directories can be created directly.
 - Fixed time-domain reduction of inputs defined inline within `case` entries in `system_data.json`. Bare and case-wrapped Systems now share scoped discovery and rewriting, so reduced and isolated subperiod cases use the selected periods' values without mixing Systems' profiles. Older output-feature caches are invalidated and regenerated.
+- Case loading now fills omitted single-system paths in memory, so cases can be loaded from read-only directories without rewriting `system_data.json`.
+- Fixed output writing for cases without an `Electricity` commodity. Benders runs can also use another commodity as the reference on the shared subperiod grid.
+- Fixed double counting of purchased fuel in the detailed cost breakdowns when fuel passes through a node with its own supply.
 
 ### Changed
 
@@ -40,11 +40,13 @@ and this project follows Julia package versioning through `Project.toml` release
 - Location entries are normalized into a validated `LocationInput` with a required nonempty string ID and optional constraint and commodity dictionaries. Programmatic location dictionaries must use symbol keys, matching parsed JSON inputs; location-name strings remain supported.
 - Location loading now creates each location and its declared nodes before loading independent nodes and assets. Node and location IDs share one namespace, with collisions rejected by both registration methods. Input validation also rejects duplicate commodity nodes within a location and conflicting location assignments as objects are loaded or registered.
 - Multi-System TDR copies configured asset directories to `inputs/system_<n>/assets`, avoiding repeated source directory names such as `assets/assets_1` when the destination is free of other dependencies.
+- In the discounted and undiscounted cost breakdowns by type and zone, `Fuel` now reports consumer payments at nodal marginal prices. A signed system-level `FuelSettlementAdjustment` reconciles those payments with modeled supply spending. Where marginal prices are unavailable, the affected commodity's purchases remain under `Supply`.
 
 ### Documentation
 
 - Synced the tutorials with MacroEnergyExamples.jl: added Tutorial 3 (a three-zone multisector showcase) and a Benders decomposition section in Tutorial 1, and updated the code in Tutorials 0-2 to the current API (`scaling` argument of the result functions, `resource_type` output column, sign of storage charge flows).
 - Fixed the Tutorial 2 asset diagrams, which did not load on the deployed site, and a table-of-contents entry pointing to a tutorial page that does not exist.
+- Updated the quick-start guide, tutorials, and generated case launcher to use the built-in HiGHS solver through `run_case`. Added the fuel settlement helper to the output reference and documented how to interpret the settlement adjustment.
 
 ## [0.3.0 - rc] - 2026-10-14
 

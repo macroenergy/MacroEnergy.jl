@@ -6,6 +6,7 @@ import MacroEnergy:
     configure_case,
     load_time_data,
     load_case_data,
+    load_system_data,
     generate_case,
     year,
     period_index,
@@ -80,6 +81,24 @@ function test_generate_case_start_year()
         case_data = load_case_data(test_path_data)
         case = generate_case(test_path_data, case_data)
         @test all(ismissing, year.(case.systems))
+    end
+end
+
+@testset "System data defaults are read-only" begin
+    mktempdir() do dir
+        mkpath(joinpath(dir, "settings"))
+        write(joinpath(dir, "settings", "macro_settings.json"), "{\"ConstraintScaling\": true}")
+        path = joinpath(dir, "system_data.json")
+        input = "{\"nodes\": [], \"assets\": [], \"locations\": [], \"commodities\": [], \"time_data\": {}}\n"
+        write(path, input)
+        chmod(path, 0o444)
+
+        lazy = load_system_data(path)
+        @test lazy[:settings] == Dict(:path => "settings/macro_settings.json")
+        @test isempty(lazy[:nodes])
+        eager = load_system_data(path; lazy_load=false)
+        @test eager[:settings][:ConstraintScaling] === true
+        @test read(path, String) == input
     end
 end
 

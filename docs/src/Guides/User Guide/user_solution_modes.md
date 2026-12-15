@@ -115,12 +115,9 @@ Macro automatically loads this file from `settings/benders_settings.json` inside
 
 ```julia
 using MacroEnergy
-using HiGHS
 
 (case, solution) = run_case(
     @__DIR__;
-    planning_optimizer              = HiGHS.Optimizer,
-    subproblem_optimizer            = HiGHS.Optimizer,
     planning_optimizer_attributes   = ("solver" => "ipm", "run_crossover" => "off", "ipm_optimality_tolerance" => 1e-3),
     subproblem_optimizer_attributes = ("solver" => "ipm", "run_crossover" => "on",  "ipm_optimality_tolerance" => 1e-3)
 );
@@ -283,12 +280,9 @@ This is the most memory-efficient mode: it handles both a long planning horizon 
 
 ```julia
 using MacroEnergy
-using HiGHS
 
 (case, solution) = run_case(
     @__DIR__;
-    planning_optimizer              = HiGHS.Optimizer,
-    subproblem_optimizer            = HiGHS.Optimizer,
     planning_optimizer_attributes   = ("solver" => "ipm", "run_crossover" => "off", "ipm_optimality_tolerance" => 1e-3),
     subproblem_optimizer_attributes = ("solver" => "ipm", "run_crossover" => "on",  "ipm_optimality_tolerance" => 1e-3)
 );

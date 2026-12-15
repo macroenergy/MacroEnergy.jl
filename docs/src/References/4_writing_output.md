@@ -274,9 +274,9 @@ MacroEnergy.compute_fixed_om_cost
 MacroEnergy.compute_variable_om_cost
 ```
 
-## `compute_fuel_cost`
+## `supply_and_fuel_costs`
 ```@docs
-MacroEnergy.compute_fuel_cost
+MacroEnergy.supply_and_fuel_costs
 ```
 
 ## `compute_startup_cost`

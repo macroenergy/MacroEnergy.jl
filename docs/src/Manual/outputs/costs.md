@@ -89,10 +89,11 @@ All follow the same discounting structure. For each category, $C$ is the **categ
 | Category | Description |
 |---|---|
 | `VariableOM` | Cost proportional to energy output, using the variable O&M rate per unit of flow |
-| `Fuel` | Cost of fuel consumed, using the fuel price per unit of fuel flow |
+| `Fuel` | Marginal fuel expenditure at the point of consumption |
+| `FuelSettlementAdjustment` | Modeled supply spending covered by fuel settlement minus the reported fuel payments. Reported under `System` and may be negative |
 | `Startup` | Cost of starting thermal generators, using the startup cost per start event |
 | `NonServedDemand` | Penalty for unmet demand, using the non-served demand penalty parameter (not actual expenditure — an optimization penalty to incentivize meeting demand) |
-| `Supply` | Cost of purchasing commodity supply from nodes with an associated supply price |
+| `Supply` | Modeled purchases from commodity supply nodes that remain outside the fuel settlement |
 | `UnmetPolicyPenalty` | Penalty for violating policy constraints such as renewable portfolio standards or emission caps with slack variables (not actual expenditure — an optimization penalty) |
 
 ### Notation and Formulas
@@ -137,6 +138,7 @@ Given these definitions, the cost categories are computed as follows:
 |---|---|---|
 | `VariableOM` | $C \times \text{PVAF}(DR, L_i) \times \text{DF}(DR, N_i)$ | $C \times L_i$ |
 | `Fuel` | $C \times \text{PVAF}(DR, L_i) \times \text{DF}(DR, N_i)$ | $C \times L_i$ |
+| `FuelSettlementAdjustment` | $C \times \text{PVAF}(DR, L_i) \times \text{DF}(DR, N_i)$ | $C \times L_i$ |
 | `Startup` | $C \times \text{PVAF}(DR, L_i) \times \text{DF}(DR, N_i)$ | $C \times L_i$ |
 | `NonServedDemand` | $C \times \text{PVAF}(DR, L_i) \times \text{DF}(DR, N_i)$ | $C \times L_i$ |
 | `Supply` | $C \times \text{PVAF}(DR, L_i) \times \text{DF}(DR, N_i)$ | $C \times L_i$ |
@@ -160,7 +162,8 @@ Given these definitions, the cost categories are computed as follows:
 - **Objective value.** `DiscountedTotalCost` in `costs.csv` equals the value of the optimization objective function (modulo any numerical scaling applied internally). Minimizing this quantity is what the optimizer does.
 - **Units.** Costs are in the monetary units used in your input data (typically \$). Macro does not enforce a specific currency; it is the user's responsibility to ensure consistent units across all input cost parameters.
 - **Non-served demand costs.** These are counted as variable costs in the system-level files and appear as the `NonServedDemand` category in the breakdown files. They are a penalty, not actual expenditure — they incentivize the optimizer to meet demand.
-- **Supply costs.** Costs associated with commodity supply (e.g., natural gas supply nodes with a price) appear under the `Supply` category.
+- **Fuel settlement.** For commodities with modeled supply purchases, `Fuel` values served node demand and withdrawals into transformation assets at the nodal marginal price for each timestep. Transport and storage flows do not accrue fuel payments. If a marginal price is unavailable for a withdrawal, the modeled purchases for that commodity remain under `Supply`.
+- **Objective comparison.** MacroEnergy compares the modeled cost rows against the objective before displaying the fuel settlement. Covered purchases are replaced by consumer `Fuel` payments and the signed `FuelSettlementAdjustment`. Their sum equals the modeled supply spending they replace. The adjustment can include producer rents as well as congestion rents.
 
 ## [Examples](@id manual-outputs-costs-examples)
 

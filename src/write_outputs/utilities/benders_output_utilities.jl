@@ -41,14 +41,14 @@ function compute_benders_variable_costs(subop_sol::Dict, subop_indices::Vector{I
 
     period_lengths = collect(settings.PeriodLengths)
     discount_rate = settings.DiscountRate
-    period_index = system.time_data[:Electricity].period_index;
+    system_period_index = period_index(system)
 
     discounted_variable_cost = sum(subop_sol[w].op_cost for w in subop_indices)
 
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
-    opexmult = present_value_annuity_factor(discount_rate, period_lengths[period_index])
-    variable_cost = period_lengths[period_index] * discounted_variable_cost / (discount_factor * opexmult)
+    opexmult = present_value_annuity_factor(discount_rate, period_lengths[system_period_index])
+    variable_cost = period_lengths[system_period_index] * discounted_variable_cost / (discount_factor * opexmult)
 
     return variable_cost, discounted_variable_cost
 end
@@ -62,18 +62,17 @@ are `Vector{DataFrame}` with one element per Benders subproblem.
 """
 function collect_data_from_subproblems(settings::NamedTuple, subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, scaling::Float64)
     if settings.BendersSettings[:Distributed]
-        return collect_distributed_data(subproblems, scaling)
+        return collect_distributed_data(subproblems, settings, scaling)
     else
-        return collect_local_data(subproblems, scaling)
+        return collect_local_data(subproblems, settings, scaling)
     end
 end
-
 
 """
 Collect all data from distributed Benders subproblems.
 Returns a `SubproblemsData` with one DataFrame per Benders subproblem in each field.
 """
-function collect_distributed_data(subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, scaling::Float64)
+function collect_distributed_data(subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, settings::NamedTuple, scaling::Float64)
     p_id = workers()
     np_id = length(p_id)
     result_chunks = Vector{Vector{NamedTuple}}(undef, np_id)
@@ -81,7 +80,7 @@ function collect_distributed_data(subproblems::Union{Vector{Dict{Any,Any}},Distr
     @sync for i in 1:np_id
         @async result_chunks[i] = @fetchfrom p_id[i] begin
             local_subproblems = DistributedArrays.localpart(subproblems)
-            [extract_subproblem_results(sp[:system_local], scaling) for sp in local_subproblems]
+            [extract_subproblem_results(sp[:system_local], settings, scaling) for sp in local_subproblems]
         end
     end
 
@@ -93,13 +92,13 @@ end
 Collect all data from local Benders subproblems.
 Returns a `SubproblemsData` with one DataFrame per Benders subproblem in each field.
 """
-function collect_local_data(subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, scaling::Float64)
+function collect_local_data(subproblems::Union{Vector{Dict{Any,Any}},DistributedArrays.DArray}, settings::NamedTuple, scaling::Float64)
     n = length(subproblems)
     results = SubproblemsData(n)
 
     for i in eachindex(subproblems)
         system = subproblems[i][:system_local]
-        results[i] = extract_subproblem_results(system, scaling)
+        results[i] = extract_subproblem_results(system, settings, scaling)
     end
 
     return results
@@ -192,7 +191,7 @@ losses(subproblems_data::SubproblemsData) = subproblems_data.losses
 operational_costs(subproblems_data::SubproblemsData) = subproblems_data.operational_costs
 
 """
-    extract_subproblem_results(system::System, scaling::Float64)
+    extract_subproblem_results(system::System, settings::NamedTuple, scaling::Float64)
 
 Extract all results from a subproblem by iterating through edges, storages, and nodes.
 
@@ -206,23 +205,21 @@ Returns a NamedTuple containing:
 
 # Arguments
 - `system::System`: The system to extract results from
+- `settings::NamedTuple`: Case settings used to normalize marginal prices
 - `scaling::Float64`: Scaling factor for values
 """
-function extract_subproblem_results(system::System, scaling::Float64)
+function extract_subproblem_results(system::System, settings::NamedTuple, scaling::Float64)
     # Get edges and storages with their asset mappings
     edges, edge_asset_map = get_edges(system, return_ids_map=true)
     storages, storage_asset_map = get_storages(system, return_ids_map=true)
-    # Nodes that can have operational costs (NSD, supply, and/or slack)
+    # Nodes that can have penalties or non-served demand
     nodes_with_costs = filter(get_nodes(system)) do n
-        !isempty(non_served_demand(n)) ||
-        !isempty(supply_segments(n)) ||
-        !isempty(policy_slack_vars(n))
+        !isempty(non_served_demand(n)) || !isempty(policy_slack_vars(n))
     end
 
     # Initialize collectors for flows and costs
     flow_dfs = DataFrame[]
-    cost_rows = NamedTuple{(:zone, :type, :category, :value),Tuple{String,String,Symbol,Float64}}[]
-    attributed_fuel_cost_by_node = Dict{Symbol,Float64}()
+    cost_rows = DetailedCostRow[]
 
     # Extract flows and compute operational costs for edges
     for e in edges
@@ -234,17 +231,10 @@ function extract_subproblem_results(system::System, scaling::Float64)
 
         # Compute operational costs
         vom_cost = compute_variable_om_cost(e)
-        fuel_cost = compute_fuel_cost(e)
         startup_cost_val = compute_startup_cost(e)
-
-        if fuel_cost > 0 && isa(start_vertex(e), Node)
-            source_node = start_vertex(e)
-            attributed_fuel_cost_by_node[id(source_node)] = get(attributed_fuel_cost_by_node, id(source_node), 0.0) + fuel_cost
-        end
 
         # Store aggregated costs (only non-zero, with scaling)
         vom_cost != 0 && push!(cost_rows, (zone=zone, type=asset_type, category=:VariableOM, value=vom_cost * scaling^2))
-        fuel_cost > 0 && push!(cost_rows, (zone=zone, type=asset_type, category=:Fuel, value=fuel_cost * scaling^2))
         startup_cost_val > 0 && push!(cost_rows, (zone=zone, type=asset_type, category=:Startup, value=startup_cost_val * scaling^2))
     end
 
@@ -254,7 +244,7 @@ function extract_subproblem_results(system::System, scaling::Float64)
     # Extract storage levels
     storage_levels_df = get_optimal_storage_level(storages, scaling; storage_asset_map)
 
-    # Extract NSD and compute NSD/Supply/Slack costs for nodes
+    # Extract NSD and compute penalties for nodes
     nsd_dfs = DataFrame[]
     for node in nodes_with_costs
         zone = get_zone_name(node)
@@ -267,15 +257,18 @@ function extract_subproblem_results(system::System, scaling::Float64)
         nsd_cost = compute_nsd_cost(node)
         nsd_cost > 0 && push!(cost_rows, (zone=zone, type=node_type, category=:NonServedDemand, value=nsd_cost * scaling^2))
 
-        # Supply cost
-        supply_cost = compute_residual_supply_cost(node, get(attributed_fuel_cost_by_node, id(node), 0.0))
-        supply_cost > 0 && push!(cost_rows, (zone=zone, type=node_type, category=:Supply, value=supply_cost * scaling^2))
-
         # Slack cost
         slack_cost = compute_slack_cost(node)
         slack_cost > 0 && push!(cost_rows, (zone=zone, type=node_type, category=:UnmetPolicyPenalty, value=slack_cost * scaling^2))
     end
     nsd_df = isempty(nsd_dfs) ? DataFrame() : reduce(vcat, nsd_dfs)
+
+    if output_enabled(system, :Costs)
+        discount = compute_variable_cost_discount_scaling(period_index(system), settings)
+        for row in supply_and_fuel_costs(system, edges, edge_asset_map, discount)
+            push!(cost_rows, merge(row, (value=row.value * scaling^2,)))
+        end
+    end
 
     # Build operational costs DataFrame
     operational_costs_df = isempty(cost_rows) ?
@@ -418,7 +411,7 @@ function collect_local_slack_vars(subproblems_local::Vector{Dict{Any,Any}})
     for i in eachindex(subproblems_local)
         system = subproblems_local[i][:system_local]
         for node in filter(n -> n isa Node, system.locations)
-            period_index = system.time_data[:Electricity].period_index
+            system_period_index = period_index(system)
             for slack_vars_key in keys(policy_slack_vars(node))
                 # Create tuple key with (node_id, slack_vars_key) to keep track of the metadata
                 key = (node.id, slack_vars_key)
@@ -428,7 +421,7 @@ function collect_local_slack_vars(subproblems_local::Vector{Dict{Any,Any}})
                 axis_dict = densearray_to_dict(slack_array)
                 
                 # Ensure period_index dict exists
-                period_dict = get!(slack_vars, period_index, Dict{Tuple{Symbol, Symbol}, Dict{Int64, Float64}}())
+                period_dict = get!(slack_vars, system_period_index, Dict{Tuple{Symbol, Symbol}, Dict{Int64, Float64}}())
                 
                 # Merge axis dictionaries (different subproblems have different time indices)
                 if haskey(period_dict, key)
@@ -584,7 +577,7 @@ function collect_local_constraint_duals(
     
     for i in eachindex(subproblems_local)
         system = subproblems_local[i][:system_local]
-        period_index = system.time_data[:Electricity].period_index
+        system_period_index = period_index(system)
         
         for node in filter(n -> n isa Node, system.locations)
             # Find BalanceConstraint on this node
@@ -602,11 +595,11 @@ function collect_local_constraint_duals(
             ismissing(duals_dict) && continue
             
             # Ensure period and node dicts exist
-            if !haskey(constraint_duals, period_index)
-                constraint_duals[period_index] = Dict{Symbol, Dict{Symbol, Dict}}()
+            if !haskey(constraint_duals, system_period_index)
+                constraint_duals[system_period_index] = Dict{Symbol, Dict{Symbol, Dict}}()
             end
-            if !haskey(constraint_duals[period_index], node.id)
-                constraint_duals[period_index][node.id] = Dict{Symbol, Dict}()
+            if !haskey(constraint_duals[system_period_index], node.id)
+                constraint_duals[system_period_index][node.id] = Dict{Symbol, Dict}()
             end
             
             # For each balance equation, store duals as time_idx => value
@@ -616,10 +609,10 @@ function collect_local_constraint_duals(
                 dual_dict = Dict(time_indices[i] => dual_values[i] for i in eachindex(time_indices))
                 
                 # Merge time dictionaries (different subproblems have different time indices)
-                if haskey(constraint_duals[period_index][node.id], balance_id)
-                    merge!(constraint_duals[period_index][node.id][balance_id], dual_dict)
+                if haskey(constraint_duals[system_period_index][node.id], balance_id)
+                    merge!(constraint_duals[system_period_index][node.id][balance_id], dual_dict)
                 else
-                    constraint_duals[period_index][node.id][balance_id] = dual_dict
+                    constraint_duals[system_period_index][node.id][balance_id] = dual_dict
                 end
             end
         end

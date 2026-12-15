@@ -23,7 +23,7 @@ function generate_operation_subproblem(system::System,case_settings::NamedTuple,
         add_slack_variables!(model,slack_penalty,eq_cons_to_be_relaxed,less_ineq_cons_to_be_relaxed,greater_ineq_cons_to_be_relaxed)
     end
     
-    period_index = system.time_data[:Electricity].period_index
+    system_period_index = period_index(system)
 
     period_lengths = collect(case_settings.PeriodLengths)
 
@@ -33,7 +33,7 @@ function generate_operation_subproblem(system::System,case_settings::NamedTuple,
     
     opexmult = present_value_annuity_factor.(discount_rate, period_lengths)
 
-    @objective(model, Min, discount_factor[period_index] * opexmult[period_index] * model[:eVariableCost])
+    @objective(model, Min, discount_factor[system_period_index] * opexmult[system_period_index] * model[:eVariableCost])
 
     return model, linking_variables
 

@@ -296,14 +296,20 @@ regenerated, because their isolated solves may have used the wrong inline period
 
 Changing the representative count, clustering method, scaling, extreme-period selection, or feature weights does not invalidate saved output profiles. Current feature weights are applied when loading cached profiles. Solver choice and optimizer attributes also do not invalidate the cache. Cache metadata and subperiod provenance record the optimizer identity and explicitly supplied optimizer attributes where available; these are not a complete set of solver defaults. Reused-feature provenance retains the solver information from the original feature generation.
 
-Output-based TDR currently supports a single Monolithic model period. Pass solver options explicitly through `output_feature_run_kwargs`, for example:
+Output-based TDR currently supports a single Monolithic model period. To customize the default HiGHS solver, pass its attributes through `output_feature_run_kwargs`.
 
 ```julia
 preprocess_inputs(
     "path/to/full_case",
     "path/to/reduced_case";
     tdr_settings_path="path/to/tdr_settings.json",
-    output_feature_run_kwargs=(optimizer=HiGHS.Optimizer,),
+    output_feature_run_kwargs=(
+        optimizer_attributes=(
+            "solver" => "ipm",
+            "run_crossover" => "off",
+            "ipm_optimality_tolerance" => 1e-4,
+        ),
+    ),
 )
 ```
 

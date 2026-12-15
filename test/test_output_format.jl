@@ -6,6 +6,7 @@ using JuMP
 using CSV, DataFrames, JSON3
 using DuckDB
 import DBInterface
+import MacroEnergy
 import MacroEnergy:
     check_myopic_capacity_outputs,
     configure_settings,
@@ -24,6 +25,8 @@ import MacroEnergy:
 include("utilities.jl")
 
 const test_path = joinpath(@__DIR__, "test_small_case")
+const gurobi_available = is_gurobi_available()
+const optim = gurobi_available ? Gurobi.Optimizer : HiGHS.Optimizer
 
 # Covers the column types Macro outputs use: Symbol labels (with and without missing values),
 # integer time steps, and float values (with and without missing values)
@@ -65,7 +68,9 @@ end
 function run_small_case(case_dir::AbstractString)
     return @warn_error_logger run_case(
         case_dir; log_to_console=false, log_to_file=false, write_status=false,
-        optimizer=HiGHS.Optimizer, optimizer_attributes=()
+        optimizer=optim, optimizer_attributes=(),
+        planning_optimizer=optim, planning_optimizer_attributes=(),
+        subproblem_optimizer=optim, subproblem_optimizer_attributes=(),
     )
 end
 
@@ -314,6 +319,92 @@ function test_output_format()
             mkpath(joinpath(case_dir, "results_001", "results_period_1"))
             # Fails while loading the restart capacities, before any solve
             @test_throws r"WriteOutputs.Capacity = false" run_small_case(case_dir)
+        end
+    end
+end
+
+@testset "Costs for a system without Electricity" begin
+    mktempdir() do dir
+        mkpath(joinpath(dir, "settings"))
+        write(joinpath(dir, "system_data.json"), """
+        {
+            "commodities": ["NaturalGas"],
+            "settings": {},
+            "time_data": {
+                "HoursPerTimeStep": {"NaturalGas": 1},
+                "HoursPerSubperiod": {"NaturalGas": 2},
+                "TotalHoursModeled": 2,
+                "NumberOfSubperiods": 1
+            },
+            "locations": [{
+                "id": "upstream_zone",
+                "commodities": {"NaturalGas": {
+                    "constraints": {"BalanceConstraint": true},
+                    "supply": {"seg1": {"price": [10], "max": [200], "min": [0]}}
+                }}
+            }, {
+                "id": "transit_zone",
+                "commodities": {"NaturalGas": {
+                    "constraints": {"BalanceConstraint": true},
+                    "supply": {"seg1": {"price": [20], "max": [200], "min": [0]}}
+                }}
+            }, {
+                "id": "demand_zone",
+                "commodities": {"NaturalGas": {
+                    "constraints": {"BalanceConstraint": true},
+                    "demand": [100, 100]
+                }}
+            }],
+            "nodes": [],
+            "assets": [{
+                "type": "TransmissionLink",
+                "global_data": {"edges": {"transmission_edge": {
+                        "commodity": "NaturalGas",
+                        "unidirectional": false,
+                        "has_capacity": true,
+                        "can_expand": false,
+                        "can_retire": false,
+                        "constraints": {"CapacityConstraint": true}
+                }}},
+                "instance_data": [{
+                    "id": "upstream_pipe",
+                    "edges": {"transmission_edge": {
+                        "start_vertex": "upstream_zone_NaturalGas",
+                        "end_vertex": "transit_zone_NaturalGas",
+                        "existing_capacity": 60
+                    }}
+                }, {
+                    "id": "delivery_pipe",
+                    "edges": {"transmission_edge": {
+                        "start_vertex": "transit_zone_NaturalGas",
+                        "end_vertex": "demand_zone_NaturalGas",
+                        "existing_capacity": 200
+                    }}
+                }]
+            }]
+        }
+        """)
+        for (run, algorithm) in enumerate(("Monolithic", "Benders"))
+            @testset "$algorithm" begin
+                write(joinpath(dir, "settings", "case_settings.json"), JSON3.write(Dict(
+                    "SolutionAlgorithm" => algorithm,
+                    "BendersSettings" => Dict("Distributed" => false),
+                )))
+                case, _ = run_small_case(dir)
+                @test Set(keys(only(case.systems).time_data)) == Set([:NaturalGas])
+                results = joinpath(dir, "results_$(lpad(run, 3, '0'))", "results")
+                for prefix in ("costs", "undiscounted_costs"), group in ("type", "zone")
+                    costs = CSV.read(joinpath(results, "$(prefix)_by_$group.csv"), DataFrame)
+                    total = (costs[!, group] .== "Total") .& (costs.category .== "Total")
+                    fuel = (costs[!, group] .!= "Total") .& (costs.category .== "Fuel")
+                    adjustment = (costs[!, group] .== "System") .& (costs.category .== "FuelSettlementAdjustment")
+                    @test only(costs[total, :value]) ≈ 2800.0
+                    @test only(costs[fuel, :value]) ≈ 4000.0
+                    @test only(costs[adjustment, :value]) ≈ -1200.0
+                    @test !("Supply" in costs.category)
+                    group == "zone" && @test only(costs[fuel, :zone]) == "demand_zone"
+                end
+            end
         end
     end
 end

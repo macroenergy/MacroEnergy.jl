@@ -253,27 +253,6 @@ function compute_variable_om_cost(e::BidirectionalEdge)::Float64
     return vom_cost
 end
 
-@doc raw"""
-    compute_fuel_cost(e::AbstractEdge)
-
-Compute attributed fuel cost for an edge using the postprocessed node price at the
-start node.
-Returns a Float64 value.
-"""
-function compute_fuel_cost(e::AbstractEdge)::Float64
-    !isa(start_vertex(e), Node) && return 0.0
-    source_node = start_vertex(e)
-    isempty(supply_segments(source_node)) && return 0.0
-    isempty(price(source_node)) && return 0.0
-
-    fuel_cost = 0.0
-    for t in time_interval(e)
-        w = current_subperiod(e, t)
-        fuel_cost += subperiod_weight(e, w) * price(source_node, t) * value(flow(e, t))
-    end
-    return fuel_cost
-end
-
 """
     compute_startup_cost(e::EdgeWithUC)
 
@@ -335,11 +314,128 @@ function compute_supply_cost(n::Node)::Float64
     return supply_cost
 end
 
-function compute_residual_supply_cost(n::Node, attributed_fuel_cost::Float64=0.0)::Float64
-    total_supply_cost = compute_supply_cost(n)
-    residual_supply_cost = total_supply_cost - attributed_fuel_cost
-    tolerance = 1e-6 * max(abs(total_supply_cost), abs(attributed_fuel_cost), 1.0)
-    return abs(residual_supply_cost) <= tolerance ? 0.0 : residual_supply_cost
+const DetailedCostRow = NamedTuple{(:zone, :type, :category, :value),Tuple{String,String,Symbol,Float64}}
+
+function marginal_fuel_prices(node::Node, discount::Float64)
+    balance = get_constraint_by_type(node, BalanceConstraint)
+    isnothing(balance) && return Dict{Int,Float64}()
+    if ismissing(constraint_dual(balance))
+        ismissing(balance.constraint_ref) && return Dict{Int,Float64}()
+        set_constraint_dual!(balance, node)
+    end
+    duals = get(constraint_dual(balance), :demand, Float64[])
+    return Dict(t => dual / (discount * subperiod_weight(node, current_subperiod(node, t)))
+                for (t, dual) in zip(time_interval(node), duals))
+end
+
+function fuel_payment(withdrawal, node::Node, times, prices::Dict{Int,Float64})
+    payment = 0.0
+    has_withdrawals = false
+    for t in times
+        quantity = withdrawal(t)
+        weight = subperiod_weight(node, current_subperiod(node, t))
+        (quantity <= 0 || weight == 0) && continue
+        has_withdrawals = true
+        unit_price = get(prices, t, NaN)
+        isfinite(unit_price) || return nothing
+        payment += weight * quantity * unit_price
+    end
+    return has_withdrawals ? payment : missing
+end
+
+function consumer_fuel_costs(nodes, edges, edge_asset_map, discount::Float64)
+    rows = DetailedCostRow[]
+    prices = Dict{Symbol,Dict{Int,Float64}}()
+    prices_for_node(node) = get!(() -> marginal_fuel_prices(node, discount), prices, id(node))
+
+    for node in nodes
+        isempty(demand(node)) && continue
+        payment = fuel_payment(node, time_interval(node), prices_for_node(node)) do t
+            unserved = isempty(non_served_demand(node)) ? 0.0 :
+                sum(s -> value(non_served_demand(node, s, t)), segments_non_served_demand(node); init=0.0)
+            return demand(node, t) - unserved
+        end
+        isnothing(payment) && return nothing
+        ismissing(payment) && continue
+        push!(rows, (zone=get_zone_name(node), type=get_type(node), category=:Fuel, value=payment))
+    end
+    for edge in edges
+        node = start_vertex(edge)
+        haskey(node.balance_data, :demand) || continue
+        payment = fuel_payment(node, time_interval(edge), prices_for_node(node)) do t
+            quantity = balance_term_coefficient(balance_data(node, :demand), edge, node, t) * value(flow(edge, t))
+            if edge isa EdgeWithUC && startup_fuel_balance_id(edge) == :demand && startup_fuel_consumption(edge) > 0
+                quantity += startup_fuel_consumption(edge) * capacity_size(edge) * value(ustart(edge, t))
+            end
+            return quantity
+        end
+        isnothing(payment) && return nothing
+        ismissing(payment) && continue
+        push!(rows, (zone=get_zone_name(edge), type=get_type(edge_asset_map[id(edge)]), category=:Fuel, value=payment))
+    end
+    return rows
+end
+
+function fuel_suppliers_by_commodity(nodes)
+    suppliers_by_commodity = Dict{DataType,Vector{Node}}()
+    for node in nodes
+        isempty(supply_segments(node)) && continue
+        push!(get!(Vector{Node}, suppliers_by_commodity, commodity_type(node)), node)
+    end
+    return suppliers_by_commodity
+end
+
+"""
+    supply_and_fuel_costs(system, edges, edge_asset_map, discount)
+
+Return a vector of `DetailedCostRow` values (`zone`, `type`, `category`, and
+`value`) for commodities with modeled supply. `edge_asset_map` maps edge IDs to
+their owning assets for cost attribution.
+
+With `discount=nothing`, return modeled purchases as `:Supply`. With a discount
+factor, normalize the node balance duals by that factor and the subperiod weight
+to obtain marginal prices. Value served node demand and withdrawals into
+transformation assets at those prices as `:Fuel`. If there are no qualifying
+withdrawals or a required price is unavailable, report `:Supply` for the commodity.
+
+For each settled commodity, report any nonzero difference between modeled supply
+spending and consumer payments as `:FuelSettlementAdjustment` under `System`.
+The adjustment can be negative. The returned `:SupplyCoveredByFuelSettlement`
+rows retain the original spending for objective validation and are filtered out
+of the published cost breakdowns.
+"""
+function supply_and_fuel_costs(system::System, edges, edge_asset_map, discount::Union{Nothing,Float64})
+    nodes = get_nodes(system)
+    suppliers_by_commodity = fuel_suppliers_by_commodity(nodes)
+
+    rows = DetailedCostRow[]
+    for (commodity, suppliers) in suppliers_by_commodity
+        supply_costs = compute_supply_cost.(suppliers)
+        category = :Supply
+        if !isnothing(discount)
+            consumers = filter(n -> commodity_type(n) === commodity, nodes)
+            consuming_edges = filter(edges) do edge
+                source = start_vertex(edge)
+                source isa Node && commodity_type(source) === commodity && end_vertex(edge) isa Transformation
+            end
+            fuel_rows = consumer_fuel_costs(consumers, consuming_edges, edge_asset_map, discount)
+            if isnothing(fuel_rows)
+                @warn "Marginal fuel prices unavailable for some withdrawals of $commodity. Reporting modeled supply costs for this commodity." maxlog=1
+            elseif !isempty(fuel_rows)
+                category = :SupplyCoveredByFuelSettlement
+                append!(rows, fuel_rows)
+                adjustment = sum(supply_costs) - sum(row -> row.value, fuel_rows)
+                if adjustment != 0
+                    push!(rows, (zone="System", type="System", category=:FuelSettlementAdjustment, value=adjustment))
+                end
+            end
+        end
+        for (node, cost) in zip(suppliers, supply_costs)
+            cost == 0 && continue
+            push!(rows, (zone=get_zone_name(node), type=get_type(node), category=category, value=cost))
+        end
+    end
+    return rows
 end
 
 @doc raw"""
@@ -367,10 +463,10 @@ end
 
 function create_discounted_cost_expressions!(model::Model, system::System, settings::NamedTuple)
     
-    period_index = system.time_data[:Electricity].period_index;
+    system_period_index = period_index(system)
     discount_rate = settings.DiscountRate
     period_lengths = collect(settings.PeriodLengths)
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
     
     unregister(model,:eDiscountedFixedCost)
@@ -386,17 +482,17 @@ function create_discounted_cost_expressions!(model::Model, system::System, setti
         
         model[:eDiscountedInvestmentFixedCost] = discount_factor * model[:eInvestmentFixedCost]
         
-        model[:eDiscountedFixedCost] = model[:eDiscountedInvestmentFixedCost] + model[:eOMFixedCostByPeriod][period_index]
+        model[:eDiscountedFixedCost] = model[:eDiscountedInvestmentFixedCost] + model[:eOMFixedCostByPeriod][system_period_index]
 
     else
         # Perfect foresight (Monolithic or Benders): full horizon costs already in model
-        model[:eDiscountedFixedCost] = model[:eFixedCostByPeriod][period_index]
+        model[:eDiscountedFixedCost] = model[:eFixedCostByPeriod][system_period_index]
     end
 
     if !isa(settings[:SolutionAlgorithm], Benders)
         ### For Benders, variable costs are discounted within the subproblems
         unregister(model,:eDiscountedVariableCost)
-        model[:eDiscountedVariableCost] = model[:eVariableCostByPeriod][period_index]
+        model[:eDiscountedVariableCost] = model[:eVariableCostByPeriod][system_period_index]
     end
 end
 
@@ -404,7 +500,7 @@ function compute_undiscounted_costs!(model::Model, system::System, settings::Nam
     
     period_lengths = collect(settings.PeriodLengths)
     discount_rate = settings.DiscountRate
-    period_index = system.time_data[:Electricity].period_index;
+    system_period_index = period_index(system)
 
     undo_discount_fixed_costs!(system, settings)
     unregister(model,:eFixedCost)
@@ -415,10 +511,10 @@ function compute_undiscounted_costs!(model::Model, system::System, settings::Nam
     model[:eFixedCost] = model[:eInvestmentFixedCost] + model[:eOMFixedCost] 
 
     if !isa(solution_algorithm(settings[:SolutionAlgorithm]), Benders) 
-        period_start_year = total_years(period_lengths[1:period_index-1])
+        period_start_year = total_years(period_lengths[1:system_period_index-1])
         discount_factor = present_value_factor(discount_rate, period_start_year)
-        opexmult = present_value_annuity_factor(discount_rate, period_lengths[period_index])
-        model[:eVariableCost] = period_lengths[period_index] * model[:eVariableCostByPeriod][period_index] / (discount_factor * opexmult)
+        opexmult = present_value_annuity_factor(discount_rate, period_lengths[system_period_index])
+        model[:eVariableCost] = period_lengths[system_period_index] * model[:eVariableCostByPeriod][system_period_index] / (discount_factor * opexmult)
     end
 end
 
@@ -427,13 +523,13 @@ end
 ##############################
 
 # Cost category symbols for output
-const COST_CATEGORIES = [:Investment, :FixedOM, :VariableOM, :Fuel, :Startup, :NonServedDemand, :Supply, :UnmetPolicyPenalty]
+const COST_CATEGORIES = [:Investment, :FixedOM, :VariableOM, :Fuel, :FuelSettlementAdjustment, :Startup, :NonServedDemand, :Supply, :UnmetPolicyPenalty]
 
 # Categories discounted with discount_factor
 const FIXED_COST_CATEGORIES = Set([:Investment,:FixedOM])
 
 # Categories only for variable operating costs (discounted with discount_factor * opexmult)
-const VARIABLE_OPERATING_COST_CATEGORIES = Set([:VariableOM, :Fuel, :Startup, :NonServedDemand, :Supply, :UnmetPolicyPenalty])
+const VARIABLE_OPERATING_COST_CATEGORIES = Set([:VariableOM, :Fuel, :FuelSettlementAdjustment, :Startup, :NonServedDemand, :Supply, :SupplyCoveredByFuelSettlement, :UnmetPolicyPenalty])
 
 @doc raw"""
     write_detailed_costs(
@@ -468,7 +564,8 @@ function write_detailed_costs(
 
     layout = get_output_layout(system, :Costs)
     format = get_output_format(system, :Costs)
-    costs = get_detailed_costs(system, settings, scaling)
+    costs = get_detailed_costs(system, settings, scaling;
+        fuel_price_discount=compute_variable_cost_discount_scaling(period_index(system), settings))
 
     # Write discounted costs by type and zone
     write_cost_breakdown_files!(
@@ -584,10 +681,15 @@ function write_cost_breakdown_files!(
     scaling::Float64,
     format::String="csv"
 )
+    if !isnothing(validate_model)
+        objective_rows = detailed_costs.category .∉ Ref((:Fuel, :FuelSettlementAdjustment))
+        validate_total_cost(sum(detailed_costs.value[objective_rows]), validate_model, discounted, scaling)
+    end
+    detailed_costs = detailed_costs[detailed_costs.category .!= :SupplyCoveredByFuelSettlement, :]
+
     # Write costs by type
     costs_by_type = aggregate_costs_by_type(detailed_costs)
     add_total_row!(costs_by_type, :type)
-    !isnothing(validate_model) && validate_total_cost(costs_by_type, validate_model, discounted, scaling)
     layout == "wide" && (costs_by_type = reshape_costs_wide(costs_by_type, :type))
     by_type_path = joinpath(results_dir, "$(prefix)_by_type.$(format)")
     @info "Writing detailed $(discounted ? "discounted" : "undiscounted") costs by type to $by_type_path"
@@ -596,7 +698,6 @@ function write_cost_breakdown_files!(
     # Write costs by zone
     costs_by_zone = aggregate_costs_by_zone(detailed_costs)
     add_total_row!(costs_by_zone, :zone)
-    !isnothing(validate_model) && validate_total_cost(costs_by_zone, validate_model, discounted, scaling)
     layout == "wide" && (costs_by_zone = reshape_costs_wide(costs_by_zone, :zone))
     by_zone_path = joinpath(results_dir, "$(prefix)_by_zone.$(format)")
     @info "Writing detailed $(discounted ? "discounted" : "undiscounted") costs by zone to $by_zone_path"
@@ -614,7 +715,8 @@ Uses period cost attributes (for edges and storages) and economics.jl for discou
 Returns a NamedTuple `(discounted=df_discounted, undiscounted=df_undiscounted)` with the two 
 DataFrames having columns: zone, type, category, value.
 """
-function get_detailed_costs(system::System, settings::NamedTuple, scaling::Float64)
+function get_detailed_costs(system::System, settings::NamedTuple, scaling::Float64;
+    fuel_price_discount::Union{Nothing,Float64}=nothing)
     # Ensure cf_period_* attributes are available for undiscounted cost calculations
     undo_discount_fixed_costs!(system, settings)
 
@@ -623,25 +725,17 @@ function get_detailed_costs(system::System, settings::NamedTuple, scaling::Float
     categories = Symbol[]
     values_discounted = Float64[]
     values_undiscounted = Float64[]
-    attributed_fuel_cost_by_node = Dict{Symbol,Float64}()
 
     edges, edge_asset_map = get_edges(system, return_ids_map=true)
     storages, storage_asset_map = get_storages(system, return_ids_map=true)
 
-    # Collect edge costs (Investment/FixedOM are both discounted and undiscounted at period start; VariableOM/Fuel/Startup will be discounted later)
+    # Collect edge costs (Investment/FixedOM are both discounted and undiscounted at period start; VariableOM/Startup are discounted later)
     for e in edges
         inv_pv, inv_cf = compute_investment_cost(e)
         fom_pv, fom_cf = compute_fixed_om_cost(e)
         vom = compute_variable_om_cost(e)
-        fuel = compute_fuel_cost(e)
         startup = compute_startup_cost(e)
-
-        if fuel > 0 && isa(start_vertex(e), Node)
-            source_node = start_vertex(e)
-            attributed_fuel_cost_by_node[id(source_node)] = get(attributed_fuel_cost_by_node, id(source_node), 0.0) + fuel
-        end
-
-        (inv_pv == 0 && inv_cf == 0 && fom_pv == 0 && fom_cf == 0 && vom == 0 && fuel == 0 && startup == 0) && continue
+        (inv_pv == 0 && inv_cf == 0 && fom_pv == 0 && fom_cf == 0 && vom == 0 && startup == 0) && continue
 
         zone = get_zone_name(e)
         asset_type = get_type(edge_asset_map[id(e)])
@@ -650,7 +744,6 @@ function get_detailed_costs(system::System, settings::NamedTuple, scaling::Float
             (:Investment, inv_pv, inv_cf),
             (:FixedOM, fom_pv, fom_cf),
             (:VariableOM, vom, vom), # first term is discounted later (vectorized)
-            (:Fuel, fuel, fuel), # first term is discounted later (vectorized)
             (:Startup, startup, startup), # first term is discounted later (vectorized)
         ]
             (cost_pv == 0 && cost_cf == 0) && continue
@@ -685,7 +778,7 @@ function get_detailed_costs(system::System, settings::NamedTuple, scaling::Float
         end
     end
 
-    # Collect node costs (NonServedDemand/Supply/UnmetPolicyPenalty will be discounted later)
+    # Collect penalties separately from supply costs and fuel settlement.
     for loc in system.locations
         isa(loc, Node) || continue
 
@@ -701,15 +794,6 @@ function get_detailed_costs(system::System, settings::NamedTuple, scaling::Float
             push!(values_undiscounted, nsd_cost)
         end
 
-        supply_cost = compute_residual_supply_cost(loc, get(attributed_fuel_cost_by_node, id(loc), 0.0))
-        if supply_cost > 0
-            push!(zones, zone)
-            push!(types, asset_type)
-            push!(categories, :Supply)
-            push!(values_discounted, supply_cost)
-            push!(values_undiscounted, supply_cost)
-        end
-
         slack_cost = compute_slack_cost(loc)
         if slack_cost > 0
             push!(zones, zone)
@@ -720,14 +804,22 @@ function get_detailed_costs(system::System, settings::NamedTuple, scaling::Float
         end
     end
 
+    for row in supply_and_fuel_costs(system, edges, edge_asset_map, fuel_price_discount)
+        push!(zones, row.zone)
+        push!(types, row.type)
+        push!(categories, row.category)
+        push!(values_discounted, row.value)
+        push!(values_undiscounted, row.value)
+    end
+
     # Apply discounting
-    period_index = system.time_data[:Electricity].period_index
+    system_period_index = period_index(system)
     discount_rate = settings.DiscountRate
     period_lengths = settings.PeriodLengths
-    period_length = period_lengths[period_index]
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_length = period_lengths[system_period_index]
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
-    opexmult = present_value_annuity_factor(discount_rate, period_lengths[period_index])
+    opexmult = present_value_annuity_factor(discount_rate, period_lengths[system_period_index])
 
     is_fixed_cost = [category in FIXED_COST_CATEGORIES for category in categories]
     is_variable_cost = [category in VARIABLE_OPERATING_COST_CATEGORIES for category in categories]
@@ -775,13 +867,13 @@ function get_detailed_costs_benders(
     fixed_costs = get_fixed_costs_benders(system, settings, scaling)
 
     # Apply discounting to operational costs if needed
-    period_index = system.time_data[:Electricity].period_index
+    system_period_index = period_index(system)
     discount_rate = settings.DiscountRate
     period_lengths = settings.PeriodLengths
-    period_length = period_lengths[period_index]
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_length = period_lengths[system_period_index]
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
-    opexmult = present_value_annuity_factor(discount_rate, period_lengths[period_index])
+    opexmult = present_value_annuity_factor(discount_rate, period_lengths[system_period_index])
 
     if isempty(operational_costs)
         return (discounted=fixed_costs.discounted, undiscounted=fixed_costs.undiscounted)
@@ -862,10 +954,10 @@ function get_fixed_costs_benders(system::System, settings::NamedTuple, scaling::
     end
 
     # Apply discounting to fixed costs
-    period_index = system.time_data[:Electricity].period_index
+    system_period_index = period_index(system)
     discount_rate = settings.DiscountRate
     period_lengths = settings.PeriodLengths
-    period_start_year = total_years(period_lengths[1:period_index-1])
+    period_start_year = total_years(period_lengths[1:system_period_index-1])
     discount_factor = present_value_factor(discount_rate, period_start_year)
 
     # Investment/FixedOM values hold pv_period_* * capacity (PV at period start)
@@ -951,7 +1043,7 @@ function add_total_row!(df::DataFrame, group_col::Symbol)
 end
 
 function validate_total_cost(
-    df::DataFrame,
+    grand_total::Real,
     model::Union{Model,NamedTuple}, 
     discounted::Bool, 
     scaling::Float64; 
@@ -964,7 +1056,6 @@ function validate_total_cost(
     else
         objective_value = (value(model[:eFixedCost]) + value(model[:eVariableCost])) * scaling^2
     end
-    grand_total = only(df[df.category .== :Total, :value])
     validation_diff = abs(grand_total - objective_value)
 
     # Under parameter scaling, the objective is reconstructed by ×S^2 from a model solved

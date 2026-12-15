@@ -19,7 +19,7 @@ Three zones of the US Eastern Interconnection (SE, MIDAT, NE), where electricity
 | **5** | Scenario | Adding the CO₂ cap: what changes, and the carbon balance |
 
 !!! details "Before you run: requirements"
-    - **Requirements:** the development version of Macro (0.4), which is not registered yet. The first code cell installs MacroEnergy.jl from the `main` branch of its repository, together with HiGHS, CSV, DataFrames and Plots.
+    - **Requirements:** the development version of Macro (0.4), which is not registered yet. The first code cell installs MacroEnergy.jl from its `main` branch, together with CSV, DataFrames and Plots.
     - **Where files go:** the case folder (`multisector_3zone_csv/`, next to this notebook) is never modified. Each run works on a copy under `runs/`, and results are written inside that copy.
 
 ```julia
@@ -27,9 +27,9 @@ Three zones of the US Eastern Interconnection (SE, MIDAT, NE), where electricity
 using Pkg
 Pkg.activate(".")
 Pkg.add(name = "MacroEnergy", rev = "main")
-Pkg.add(["HiGHS", "CSV", "DataFrames", "Plots"])
+Pkg.add(["CSV", "DataFrames", "Plots"])
 
-using MacroEnergy, HiGHS
+using MacroEnergy
 using CSV, DataFrames, Plots
 const ME = MacroEnergy   # shorthand for MacroEnergy helpers that are not exported
 
@@ -849,7 +849,7 @@ const HIGHS_OPTIONS = ("solver" => "ipm", "run_crossover" => "on", "ipm_optimali
 base_dir = prepare_case("base"; co2_cap = false)   # first run: no CO₂ cap (section 5 adds it)
 
 t0 = time()
-case, model = run_case(base_dir; optimizer = HiGHS.Optimizer, optimizer_attributes = HIGHS_OPTIONS, log_to_file = false)
+case, model = run_case(base_dir; optimizer_attributes = HIGHS_OPTIONS, log_to_file = false)
 println("run_case took ", round(time() - t0; digits = 1), " s")
 system = case.systems[1];
 ```
@@ -1496,7 +1496,7 @@ This run:
 
 ```julia
 t0 = time()
-case_cap, model_cap = run_case(cap_dir; optimizer = HiGHS.Optimizer, optimizer_attributes = HIGHS_OPTIONS, log_to_file = false)
+case_cap, model_cap = run_case(cap_dir; optimizer_attributes = HIGHS_OPTIONS, log_to_file = false)
 println("run_case took ", round(time() - t0; digits = 1), " s; status ", ME.JuMP.termination_status(model_cap))
 capped = load_results(cap_dir);
 ```

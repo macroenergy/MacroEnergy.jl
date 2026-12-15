@@ -12,8 +12,7 @@ end
 """
     load_default_system_data()::Dict{Symbol,Any}
 
-Load the default system data from a JSON file. 
-This describes the default locations for the system data files.
+Return the default locations for the system data files.
 """
 function load_default_system_data()::Dict{Symbol,Any}
     return default_system_data()
@@ -22,35 +21,27 @@ end
 """
     add_default_system_data!(system_data::AbstractDict{Symbol,Any})::Nothing
 
-Add the default system data to the system data dictionary. This adds any required fields that are missing.
+Fill omitted paths in the in-memory system dictionary. Preserve explicit values.
 """
 function add_default_system_data!(system_data::AbstractDict{Symbol,Any})::Nothing
-    default_system_data = load_default_system_data()
-    merge!(default_system_data, system_data)
+    for (key, path) in load_default_system_data()
+        get!(system_data, key, path)
+    end
     return nothing
 end
 
 """
-    prep_system_data(file_path::AbstractString)::Nothing
+    prep_system_data(file_path::AbstractString)::Dict{Symbol,Any}
 
-This attempts to load the system data from the file at file_path, adds any missing fields from the default system data, and writes the updated system data back to the file.
-In the future, we may change this to not write to the file, but for now, it's a quick way to ensure the system data is up-to-date.
+Read the system document and fill omitted single-system paths in memory.
 """
-function prep_system_data(file_path::AbstractString)::Nothing
-    if isfile(file_path)
-        system_data = read_json(file_path)
-        @debug("Loading system data from $file_path")
-        add_default_system_data!(system_data)
-    else
+function prep_system_data(file_path::AbstractString)::Dict{Symbol,Any}
+    if !isfile(file_path)
         @warn("No system data file found at $file_path.\nUsing default system data")
-        system_data = load_default_system_data()
+        return load_default_system_data()
     end
 
-    # FIXME currently overwriting and then re-reading the system_data
-    # This is a little janky, but lets us quickly use the JSON parsing functions
-    @debug("Writing updated system data to $file_path")
-    open(file_path, "w") do io
-        JSON3.pretty(io, system_data)
-    end
-    return nothing
+    system_data = copy(read_json(file_path))
+    haskey(system_data, :case) && return system_data
+    return merge!(load_default_system_data(), system_data)
 end
