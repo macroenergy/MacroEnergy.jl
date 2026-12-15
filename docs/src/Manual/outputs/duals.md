@@ -63,7 +63,7 @@ CO₂ cap duals are the shadow prices of CO₂ cap budget constraints. In power 
 ### Interpretation
 
 - **`CO2_Shadow_Price`** is the carbon price implied by the model. If the CO₂ cap is non-binding, this value is `0.0`. A non-zero value indicates that the cap is binding.
-- **`CO2_Slack`** is filled when the CO₂ cap is modeled as a soft constraint (with slack variables and a penalty). It reports the amount by which the cap is exceeded; the penalty cost is this amount times the node's `price_unmet_policy`, and appears in the cost outputs as `UnmetPolicyPenalty`.
+- **`CO2_Slack`** is filled when the CO₂ cap is modeled as a soft constraint (with slack variables and a penalty). Multiplying the reported slack by the node's `price_unmet_policy` in input units gives the penalty for one operating year. The detailed cost outputs report this penalty under `UnmetPolicyPenalty`. The undiscounted total multiplies the annual penalty by the number of years in the investment period. The discounted total reports the present value of those annual penalties at the start of the case.
 
 ## [Configuration](@id manual-outputs-duals-configuration)
 
