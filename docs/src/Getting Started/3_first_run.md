@@ -8,8 +8,8 @@ Once Macro is installed, the simplest way to get started is to run one of the pr
 1. Make sure you have correctly installed the Macro package (see [Installation](@ref) for more details).
 2. Run the Macro `list_examples()` function to list all available example cases.
 3. Download the example case by running `download_example("example_case_name", "ExampleSystems")`, where `example_case_name` is the name of the example case you want to download and `ExampleSystems` is the directory where you want to download the example case.
-4. Run the example case by executing the `run.jl` file present in the example folder.
-5. Once the model has run, you can analyze the results by looking at the files written in the `results` directory.
+4. Pass the downloaded case directory to `run_case`.
+5. Review the output files in the run's results folder.
 
 The following section will walk you through the process of running the "multisector\_3zone\_simpleinputs" example case. However, you can run any of the example cases available in the [MacroEnergyExamples.jl](https://github.com/macroenergy/MacroEnergyExamples.jl) repository by following the same steps.
 
@@ -63,30 +63,27 @@ where `/path/to/MacroEnergy.jl` is the path to your cloned Macro repository.
 
 ### Running the "multisector\_3zone\_simpleinputs" example case
 
-To run the "multisector\_3zone\_simpleinputs" example case, execute the `run.jl` file present in the example case directory (for Windows machines, see the Note box below):
+Pass the downloaded case directory to `run_case`. MacroEnergy uses its built-in HiGHS optimizer by default.
 
 **If Macro was installed following the [Installation Steps](@ref):**
 ```bash
-julia ExampleSystems/multisector_3zone_simpleinputs/run.jl
+julia -e "using MacroEnergy; run_case(ARGS[1])" ExampleSystems/multisector_3zone_simpleinputs
 ```
 
 **If Macro was installed following the [Source Code Installation Steps](@ref):**
 ```bash
-julia --project=/path/to/MacroEnergy.jl ExampleSystems/multisector_3zone_simpleinputs/run.jl
+julia --project=/path/to/MacroEnergy.jl -e "using MacroEnergy; run_case(ARGS[1])" ExampleSystems/multisector_3zone_simpleinputs
 ```
 where `/path/to/MacroEnergy.jl` is the path to your cloned Macro repository.
 
-!!! note "Windows users"
-    On Windows, use backslashes for paths:
-    ```bash
-    julia ExampleSystems\multisector_3zone_simpleinputs\run.jl
-    ```
-    or for source code installation:
-    ```bash
-    julia --project=\path\to\MacroEnergy.jl ExampleSystems\multisector_3zone_simpleinputs\run.jl
-    ```
+You can also run the example from a Julia REPL in the environment where you installed MacroEnergy.
 
-This will use Macro to solve the example system and save the results in the `results` directory. By default, Macro writes the following files:
+```julia
+using MacroEnergy
+case, solution = run_case(joinpath("ExampleSystems", "multisector_3zone_simpleinputs"))
+```
+
+For the first run, look for the output files in the case directory under `results_001/results`. By default, Macro writes files including the following:
 
 - `capacity.csv`: capacity results for each asset (final, newly installed, and retired capacity for each technology).
 - `costs.csv`: fixed, variable, and total system costs (for multiple periods, present value at the beginning of the modeling horizon).
@@ -107,8 +104,6 @@ MyCase
 ├── settings/
 ├── system/
 ├── run.jl
-├── run_HiGHS.jl
-├── run_with_env.jl
 └── system_data.json
 ```
 
@@ -165,14 +160,12 @@ MyCase
 │   ├──synthetic_naturalgas.json
 │   └──vre.json
 ├── run.jl
-├── run_HiGHS.jl
-├── run_with_env.jl
 └── system_data.json
 ```
 
 In this example, `MyCase` will define a case with `assets` like  `beccs_electricity`, `electrolyzer`, `naturalgas_power` etc. resources, the `system` folder will provide the data for the demand, fuel prices, network etc., and the `settings` folder will contain the configuration files for the model.
 
-The `run_HiGHS.jl` file should contain the following code:
+Create a `run.jl` file that uses MacroEnergy's default HiGHS solver.
 
 ```julia
 using MacroEnergy
@@ -180,7 +173,7 @@ using MacroEnergy
 (case, solution) = run_case(@__DIR__);
 ```
 
-which will run the case using the HiGHS solver. To use a different solver, you can pass the Optimizer object as an argument to `run_case` function. For example, to use Gurobi as the solver, you can use the following code (which is what the `run.jl` has):
+To use Gurobi, add it to your active Julia environment with `Pkg.add("Gurobi")` and pass its optimizer to `run_case`.
 
 ```julia
 using MacroEnergy

@@ -17,12 +17,11 @@ We model a greenfield scenario with a carbon price of 200 USD/ton, i.e., we allo
 using Pkg
 Pkg.activate(".")
 Pkg.add(name="MacroEnergy", rev="main")
-Pkg.add(["VegaLite", "HiGHS", "CSV", "DataFrames", "JSON3"])
+Pkg.add(["VegaLite", "CSV", "DataFrames", "JSON3"])
 ```
 
 ```julia
 using MacroEnergy
-using HiGHS
 using CSV
 using DataFrames
 using JSON3
@@ -35,11 +34,9 @@ The simplest way to run a Macro case is using the `run_case` function, which han
 
 ```julia
 using MacroEnergy
-using HiGHS
 
 (case, solution) = run_case(
     "one_zone_electricity_only";
-    optimizer=HiGHS.Optimizer,
     optimizer_attributes=("solver" => "ipm", "run_crossover" => "on", "ipm_optimality_tolerance" => 1e-4)
 );
 ```
@@ -76,9 +73,11 @@ case = load_case(case_dir);
 
 ### Setting the Optimizer
 
-Next, we set the optimizer. Note that we are using the open-source LP solver [HiGHS](https://highs.dev/), alternatives include the commercial solvers [Gurobi](https://www.gurobi.com/), [CPLEX](https://www.ibm.com/products/ilog-cplex-optimization-studio), [COPT](https://www.copt.de/).
+The manual workflow passes an optimizer constructor to `create_optimizer`. Add [HiGHS](https://highs.dev/) to your active Julia environment with `Pkg.add("HiGHS")` to use it directly.
 
 ```julia
+using HiGHS
+
 optimizer = HiGHS.Optimizer
 optimizer_env = nothing
 optimizer_attributes = (
@@ -254,7 +253,6 @@ Open file `one_zone_electricity_only/system/nodes.json`, go to the bottom of the
 ```julia
 (case, solution) = run_case(
     "one_zone_electricity_only";
-    optimizer=HiGHS.Optimizer,
     optimizer_attributes=optimizer_attributes
 );
 ```

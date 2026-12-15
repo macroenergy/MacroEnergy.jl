@@ -1,5 +1,4 @@
 using MacroEnergy
-using HiGHS
 import MacroEnergy: AbstractEdge, AbstractStorage, Model
 using Documenter
 using DocumenterMermaid

@@ -140,16 +140,13 @@ Or point to a custom settings file path (high priority, even if a `benders_setti
 
 #### Step 3: Create the `run.jl` script
 
-Create a file called `run.jl` in your case directory with the following content (for HiGHS with IPM solver):
+Create a file called `run.jl` in your case directory. This uses the default HiGHS optimizers with the specified IPM settings.
 
 ```julia
 using MacroEnergy
-using HiGHS
 
 (case, solution) = run_case(
     @__DIR__;
-    planning_optimizer=HiGHS.Optimizer, # Optimizer Constructor for the planning problem
-    subproblem_optimizer=HiGHS.Optimizer, # Optimizer Constructor for the subproblems
     planning_optimizer_attributes=("solver" => "ipm", "run_crossover" => "off", "ipm_optimality_tolerance" => 1e-3), # Optimizer Settings for the planning problem
     subproblem_optimizer_attributes=("solver" => "ipm", "run_crossover" => "on", "ipm_optimality_tolerance" => 1e-3), # Optimizer Settings for the subproblems
 );
@@ -209,7 +206,9 @@ For more control over the workflow, users can write custom run scripts that expl
 - Inspect or modify the case before solving;
 - Access intermediate results.
 
-Here is an example of a custom run script that loads the case, creates the optimizer, solves the case, and writes the results. Let's create a file called `run_custom.jl` in your case directory with the following content (make sure to replace the `case_path` with the path to your case):
+The custom workflows below construct a solver explicitly. To use HiGHS in these scripts, first add it to your active Julia environment with `Pkg.add("HiGHS")`.
+
+Create a file called `run_custom.jl` in your case directory and replace `case_path` with the path to your case.
 
 ```julia
 using MacroEnergy
@@ -281,7 +280,6 @@ Here is an example of a script (`run_sequential.jl`) that runs multiple cases se
 
 ```julia
 using MacroEnergy
-using HiGHS
 
 # Define paths to multiple cases
 case_paths = [
@@ -294,10 +292,7 @@ case_paths = [
 for case_path in case_paths
     println("Running case: $case_path")
     
-    (case, solution) = run_case(
-        case_path;
-        optimizer=HiGHS.Optimizer
-    )
+    (case, solution) = run_case(case_path)
     
 end
 ```

@@ -1,6 +1,6 @@
 # Suggested Development Workflow
 
-When developing a new model, and in general when working with Macro and Julia, we recommend that you run your models and Julia commands in a Julia REPL:
+When developing a new model, we recommend running Julia commands in a REPL. This workflow constructs a HiGHS optimizer directly, so add HiGHS to your active Julia environment with `Pkg.add("HiGHS")` before running it.
 
 ```julia
 julia> using MacroEnergy, HiGHS
