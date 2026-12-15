@@ -135,12 +135,12 @@ function run_case(
     # Monolithic or Myopic
     optimizer::DataType=HiGHS.Optimizer,
     optimizer_env::Any=nothing,
-    optimizer_attributes::Tuple=("solver" => "ipm", "run_crossover" => "off", "ipm_optimality_tolerance" => 1e-3),
+    optimizer_attributes::Tuple=default_optimizer_attributes(optimizer, Val(:monolithic)),
     # Benders
     planning_optimizer::DataType=HiGHS.Optimizer,
     subproblem_optimizer::DataType=HiGHS.Optimizer,
-    planning_optimizer_attributes::Tuple=("solver" => "ipm", "run_crossover" => "off", "ipm_optimality_tolerance" => 1e-3),
-    subproblem_optimizer_attributes::Tuple=("solver" => "ipm", "run_crossover" => "on", "ipm_optimality_tolerance" => 1e-3)
+    planning_optimizer_attributes::Tuple=default_optimizer_attributes(planning_optimizer, Val(:benders_planning)),
+    subproblem_optimizer_attributes::Tuple=default_optimizer_attributes(subproblem_optimizer, Val(:benders_subproblem))
 )
     # This will run when the Julia process closes. 
     # It may be overfill with the try-catch
@@ -265,6 +265,14 @@ function _run_case_impl(
         unscale!(case, scaling)
     end
 end
+
+default_optimizer_attributes(::Type, ::Val) = ()
+default_optimizer_attributes(::Type{HiGHS.Optimizer}, ::Val{:monolithic}) =
+    ("solver" => "ipm", "run_crossover" => "off", "ipm_optimality_tolerance" => 1e-3)
+default_optimizer_attributes(::Type{HiGHS.Optimizer}, ::Val{:benders_planning}) =
+    ("solver" => "ipm", "run_crossover" => "off", "ipm_optimality_tolerance" => 1e-3)
+default_optimizer_attributes(::Type{HiGHS.Optimizer}, ::Val{:benders_subproblem}) =
+    ("solver" => "ipm", "run_crossover" => "on", "ipm_optimality_tolerance" => 1e-3)
 
 function case_cleanup()
     # Only remove distributed processes (workers beyond the main process)
