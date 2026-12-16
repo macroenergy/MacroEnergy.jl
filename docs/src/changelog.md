@@ -1,3 +1,5 @@
+<!-- This file is generated from CHANGELOG.md by docs/scripts/update_changelog.jl. -->
+
 # Changelog
 
 All notable changes to MacroEnergy.jl will be documented in this file.
