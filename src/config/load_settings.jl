@@ -27,7 +27,7 @@ The `BendersSettings` of case_settings.json take priority. They are given either
 `{"path": ...}`, naming a file (absolute, or relative to the case) that is read here.
 settings/benders_settings.json is used only if case_settings.json has no `BendersSettings`, or
 an empty one. If both are given, benders_settings.json is ignored, with a warning if the two
-differ. If `BendersSettings.path` names a missing file, that is an error, unless
+differ or the ignored file cannot be read. If `BendersSettings.path` names a missing file, that is an error, unless
 benders_settings.json exists: then it is used instead, with a warning.
 """
 function load_benders_settings(settings::AbstractDict{Symbol,Any}, path::AbstractString)::AbstractDict{Symbol,Any}
@@ -45,14 +45,22 @@ function load_benders_settings(settings::AbstractDict{Symbol,Any}, path::Abstrac
         end
     end
 
-    default_benders = try_load_benders_settings(path)
-    isnothing(default_benders) && return settings
     if isnothing(case_benders) || (case_benders isa AbstractDict && isempty(case_benders))
-        settings[:BendersSettings] = default_benders
+        default_benders = try_load_benders_settings(path)
+        isnothing(default_benders) || (settings[:BendersSettings] = default_benders)
         return settings
     end
     # A value that is not an object is reported when the settings are checked
     case_benders isa AbstractDict || return settings
+    # The conventional file is only needed for a warning about conflicting settings.
+    default_benders = try
+        try_load_benders_settings(path)
+    catch err
+        err isa InterruptException && rethrow()
+        @warn "Could not read $(joinpath(path, BENDERS_SETTINGS_FILEPATH)) for comparison. Using the explicit BendersSettings." exception=err
+        return settings
+    end
+    isnothing(default_benders) && return settings
     # Compared with the defaults filled in: results/settings.json writes all of them
     spec = benders_settings_spec()
     if !isequal(merge_defaults(spec, settings_dict(case_benders)), merge_defaults(spec, settings_dict(default_benders)))

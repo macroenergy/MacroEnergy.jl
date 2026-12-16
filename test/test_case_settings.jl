@@ -452,6 +452,19 @@ function test_older_settings_files()
             settings = @test_logs (:warn, r"take priority") min_level=Logging.Warn match_mode=:any resolve_settings(case_with(Dict{Symbol,Any}()), dir)
             @test settings.BendersSettings[:MaxIter] == 9
         end
+        # A malformed conventional file only prevents loading when it supplies the settings.
+        for explicit in (Dict("MaxIter" => 9), Dict("path" => "settings/other.json"))
+            with_settings_files(case_settings=merge(benders, Dict("BendersSettings" => explicit)),
+                other=Dict("MaxIter" => 9)) do dir
+                write(joinpath(dir, "settings", "benders_settings.json"), "invalid JSON")
+                settings = @test_logs (:warn, r"Could not read .*benders_settings.json for comparison") min_level=Logging.Warn resolve_settings(case_with(Dict{Symbol,Any}()), dir)
+                @test settings.BendersSettings[:MaxIter] == 9
+            end
+        end
+        with_settings_files(case_settings=benders) do dir
+            write(joinpath(dir, "settings", "benders_settings.json"), "invalid JSON")
+            @test_throws ArgumentError resolve_settings(case_with(Dict{Symbol,Any}()), dir)
+        end
         # No warning if they agree
         with_settings_files(case_settings=merge(benders, Dict("BendersSettings" => Dict("MaxIter" => 7))),
             benders_settings=Dict("MaxIter" => 7)) do dir

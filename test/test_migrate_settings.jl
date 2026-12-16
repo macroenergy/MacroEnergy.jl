@@ -273,6 +273,49 @@ period(name) = """{"time_data": {"path": "$name.json"}, "settings": {"path": "se
         end
     end
 
+    # Creating file symlinks on Windows can require elevated privileges.
+    if !Sys.iswindows()
+        @testset "Migration follows symbolic links before writing" begin
+            manifest = """{"case":[{"settings":{"ConstraintScaling":true}}]}"""
+            for layout in (:file, :directory, :new_file, :dangling, :manifest)
+                mktempdir() do root
+                    dir = mkdir(joinpath(root, "case"))
+                    shared = mkdir(joinpath(root, "shared"))
+                    external = joinpath(shared, "case_settings.json")
+                    settings = joinpath(dir, "settings")
+                    file = joinpath(dir, "system_data.json")
+                    if layout == :manifest
+                        write(joinpath(shared, "system_data.json"), manifest)
+                        symlink(joinpath(shared, "system_data.json"), file)
+                    else
+                        write(file, manifest)
+                        layout in (:file, :directory) && write(external, "{}")
+                        if layout in (:directory, :new_file)
+                            symlink(shared, settings)
+                        else
+                            symlink(external, joinpath(mkdir(settings), "case_settings.json"))
+                        end
+                    end
+                    for dry_run in (true, false)
+                        @test_throws r"outside the case|dangling symbolic link" quietly(() -> migrate_settings(dir; dry_run))
+                        @test read(file, String) == manifest
+                        @test isfile(external) == (layout in (:file, :directory))
+                        isfile(external) && @test read(external, String) == "{}"
+                        layout == :manifest && @test !ispath(settings)
+                    end
+                end
+            end
+            mktempdir() do root
+                dir = write_case(joinpath(root, "case"), ["system_data.json" => manifest])
+                symlink(mkdir(joinpath(dir, "local")), joinpath(dir, "settings"))
+                alias = joinpath(root, "alias")
+                symlink(dir, alias)
+                quietly(() -> migrate_settings(alias; dry_run=false))
+                @test read_json(joinpath(dir, "local", "case_settings.json"))[:ConstraintScaling]
+            end
+        end
+    end
+
     @testset "Settings that cannot be loaded are not migrated" begin
         mktempdir() do dir
             # Periods with different settings

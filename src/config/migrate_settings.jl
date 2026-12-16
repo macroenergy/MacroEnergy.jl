@@ -19,7 +19,8 @@ settings the case sets are written, so the defaults still apply to the others. T
 entries of the periods are removed from `system_data.json`. The settings are read and checked as
 `load_case` reads them, so settings that cannot be loaded, such as periods with different
 settings, are an error here too. Only files inside the case folder are changed: if the settings
-of the whole case are in a file outside it, which other cases may use too, this is an error.
+both write destinations are checked after following symbolic links. A dangling link or a
+destination outside the case stops migration before any files are changed.
 
 By default this is a dry run: it reports the changes and writes nothing. Call it again with
 `dry_run=false` to make them. The report lists each setting that is not at its default, before
@@ -68,7 +69,11 @@ function migrate_settings(path::AbstractString=pwd(); dry_run::Bool=true)::Order
     rewrite = !isequal(current, settings)
     # Other cases may use a settings file outside the case: merging this case's per-period
     # settings into it would change their settings too
-    if rewrite && !inline && !is_within(target, case_dir)
+    write_manifest = !isempty(removed) || (rewrite && inline)
+    if write_manifest && !migration_path_inside_case(file, case_dir)
+        throw(ArgumentError("$file points outside the case. Copy system_data.json into the case before migrating."))
+    end
+    if rewrite && !inline && !migration_path_inside_case(target, case_dir)
         throw(ArgumentError("""
             The settings of the whole case $case_dir are in $target, which is outside the case. \
             migrate_settings only changes files inside the case, because other cases may use that file too. \
@@ -91,7 +96,7 @@ function migrate_settings(path::AbstractString=pwd(); dry_run::Bool=true)::Order
             write_json(target, settings)
         end
         rewrite && inline && (root["settings"] = settings)
-        (isempty(removed) && !(rewrite && inline)) || write_json(file, root)
+        write_manifest && write_json(file, root)
     end
     # After the update: the settings as they will be written, or as read back from the files
     after = if dry_run
@@ -103,6 +108,18 @@ function migrate_settings(path::AbstractString=pwd(); dry_run::Bool=true)::Order
     comparison = settings_comparison(before, after, dry_run)
     @info(migration_report(case_dir, file, target, settings, rewrite, removed, unused, commented, comparison, dry_run))
     return settings
+end
+
+# A new file or its parent directory may not exist yet. Resolve the nearest existing
+# ancestor, stopping at dangling links because opening one could create a file elsewhere.
+function migration_path_inside_case(path::String, case_dir::String)
+    while !ispath(path)
+        islink(path) && throw(ArgumentError("Cannot migrate through dangling symbolic link $path."))
+        parent = dirname(path)
+        parent == path && return false
+        path = parent
+    end
+    return is_within(realpath(path), realpath(case_dir))
 end
 
 # Read and check the settings of a case as `load_case` does, without its deprecation warnings.
