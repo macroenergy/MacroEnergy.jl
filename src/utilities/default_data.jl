@@ -119,6 +119,7 @@ function node_default_data()
         :price => Float64[],
         :price_nsd => [0.0],
         :supply => OrderedDict{Symbol,SupplySegment}(),
+        :policy_budget_lower_bound => Dict{Symbol,Any}(),
         :price_unmet_policy => Dict{Symbol,Any}(),
         :rhs_policy => Dict{Symbol,Any}(),
     )

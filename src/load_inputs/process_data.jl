@@ -12,6 +12,7 @@ function process_data(data::AbstractDict{Symbol,Any})
     haskey(data, :constraints) && check_and_convert_constraints!(data)
     haskey(data, :rhs_policy) && check_and_convert_rhs_policy!(data)
     haskey(data, :price_unmet_policy) && check_and_convert_price_unmet_policy!(data)
+    haskey(data, :policy_budget_lower_bound) && check_and_convert_policy_budget_lower_bound!(data)
     return data
 end
 
@@ -116,6 +117,17 @@ function check_and_convert_price_unmet_policy!(data::AbstractDict{Symbol,Any})
         price_unmet_policy[new_k] = v
     end
     data[:price_unmet_policy] = price_unmet_policy
+    return nothing
+end
+
+function check_and_convert_policy_budget_lower_bound!(data::AbstractDict{Symbol,Any})
+    policy_budget_lower_bound = Dict{DataType,Float64}()
+    constraints = constraint_types()
+    for (k, v) in data[:policy_budget_lower_bound]
+        new_k = constraints[Symbol(k)]
+        policy_budget_lower_bound[new_k] = v
+    end
+    data[:policy_budget_lower_bound] = policy_budget_lower_bound
     return nothing
 end
 

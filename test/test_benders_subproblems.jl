@@ -4,12 +4,19 @@ using Test
 using HiGHS
 using JuMP
 import MacroEnergy:
+    AbstractTypeConstraint,
+    AggregatedDemandConstraint,
+    BalanceData,
+    CO2CapConstraint,
     System,
     create_optimizer,
     generate_decomposed_system,
+    get_nodes,
     get_settings,
+    id,
     initialize_subproblem,
-    load_case
+    load_case,
+    subperiod_indices
 
 const test_path = joinpath(@__DIR__, "test_small_case")
 
@@ -49,6 +56,26 @@ function test_subproblem_settings()
     end
 end
 
+function test_automatic_slack_signs()
+    @testset "Automatic slacks relax policy constraints of both senses" begin
+        case = load_case(test_path)
+        system = first(generate_decomposed_system(case.systems))
+        nodes = Dict(id(n) => n for n in get_nodes(system))
+        # Turn one CO2 cap into a minimum: `AggregatedDemandConstraint` is the only `>=` policy.
+        at_least, at_most = nodes[:co2_sink_1], nodes[:co2_sink_2]
+        at_least.constraints = AbstractTypeConstraint[AggregatedDemandConstraint()]
+        at_least.balance_data = Dict(:demand_flow => BalanceData())
+        at_least.rhs_policy = Dict{DataType,Float64}(AggregatedDemandConstraint => 1000.0)
+
+        model, _ = initialize_subproblem(system, create_optimizer(HiGHS.Optimizer, nothing, ()), get_settings(case), true)
+        slack = model[:myslack_max]
+        policy_rows(n, T) = [only(c for c in n.constraints if c isa T).constraint_ref[w] for w in subperiod_indices(n)]
+        @test all(c -> normalized_coefficient(c, slack) == 1.0, policy_rows(at_least, AggregatedDemandConstraint))
+        @test all(c -> normalized_coefficient(c, slack) == -1.0, policy_rows(at_most, CO2CapConstraint))
+    end
+end
+
 test_subproblem_settings()
+test_automatic_slack_signs()
 
 end # module TestBendersSubproblems

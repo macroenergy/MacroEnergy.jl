@@ -32,8 +32,7 @@ function generate_operation_subproblem(system::System,case_settings::NamedTuple,
         @info("Adding slack variables to ensure subproblems are always feasible")
         slack_penalty = 2*maximum(coefficient(model[:eVariableCost],v) for v in all_variables(model))
         eq_cons_to_be_relaxed =  get_ldes_constraints_to_relax(system);
-        less_ineq_cons_to_be_relaxed = get_policy_constraints_to_relax(system);
-        greater_ineq_cons_to_be_relaxed = Vector{ConstraintRef}();
+        less_ineq_cons_to_be_relaxed, greater_ineq_cons_to_be_relaxed = get_policy_constraints_to_relax(system);
         add_slack_variables!(model,slack_penalty,eq_cons_to_be_relaxed,less_ineq_cons_to_be_relaxed,greater_ineq_cons_to_be_relaxed)
     end
     
@@ -272,18 +271,24 @@ function get_ldes_constraints_to_relax(system::System)
 end
 
 
+is_greater_than(c::ConstraintRef) = JuMP.index(c) isa MOI.ConstraintIndex{<:MOI.AbstractFunction,<:MOI.GreaterThan}
+
+# Return the `<=` and the `>=` policy constraints separately, since the slack enters them with opposite signs.
+# Constraints with a `price_unmet_policy` already have a priced slack and are left out.
 function get_policy_constraints_to_relax(system::System)
-    policy_constraints = Vector{JuMPConstraint}();
+    less_ineq_cons = Vector{JuMPConstraint}();
+    greater_ineq_cons = Vector{JuMPConstraint}();
     for n in system.locations
-        if isa(n,Node) && isempty(n.price_unmet_policy)
+        if isa(n,Node)
             for c in n.constraints
-                if isa(c, PolicyConstraint)
+                if isa(c, PolicyConstraint) && !haskey(price_unmet_policy(n), typeof(c))
                     for w in subperiod_indices(n)
-                        push!(policy_constraints, c.constraint_ref[w])
+                        constraint = c.constraint_ref[w]
+                        push!(is_greater_than(constraint) ? greater_ineq_cons : less_ineq_cons, constraint)
                     end
                 end
             end
         end
     end 
-    return policy_constraints
+    return less_ineq_cons, greater_ineq_cons
 end
