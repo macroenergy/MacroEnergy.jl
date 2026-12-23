@@ -96,7 +96,7 @@ function settings_for(; algorithm = "Monolithic", scale = 1.0, lengths = [1],
         :ExpectFeasibleSubproblems => true, :IncludeSubproblemSlacksAutomatically => false,
     )
     isnothing(bounds) || (benders[:OperatingCostLowerBounds] = bounds)
-    return ME.configure_case(Dict{Symbol,Any}(
+    return ME.configure_settings(Dict{Symbol,Any}(
         :SolutionAlgorithm => algorithm, :ExpansionHorizon => horizon,
         :PeriodLengths => lengths, :DiscountRate => discount,
         :ParameterScaling => scale != 1.0, :ParameterScalingFactor => scale,
@@ -124,7 +124,6 @@ function test_inputs_and_bounds()
         @test asset.edge.flow_credit_rate == 0.0
         @test electricity_edge(system.assets[1]).flow_credit_rate == 40.0
         @test electricity_edge(system.assets[1]).variable_om_cost == 3.0
-        @test settings_for(discount = 0).DiscountRate isa Float64
         for capacity_enabled in (false, true), constraint_enabled in (false, true)
             system = make_flow_credit_system()
             edge = electricity_edge(system.assets[1])
@@ -229,13 +228,16 @@ function test_json_flow_credit_input()
             path = joinpath(root, "input.json")
             write(path, """
             {"edge": {"flow_credit_rate": 40, "variable_om_cost": 3},
-             "settings": {"DiscountRate": 0}}
+             "settings": {"SolutionAlgorithm": "Benders",
+                "BendersSettings": {"OperatingCostLowerBounds": {"1": [-4000.0]}}}}
             """)
             data = ME.read_file(path)
             edge = ME.process_data(data[:edge])
             @test edge[:flow_credit_rate] == 40
             @test edge[:variable_om_cost] == 3
-            @test ME.configure_case(data[:settings]).DiscountRate === 0.0
+            settings = ME.configure_settings(data[:settings])
+            bounds = settings.BendersSettings[:OperatingCostLowerBounds]
+            @test bounds[Symbol("1")] == [-4000.0]
         end
     end
 end
@@ -482,12 +484,13 @@ function test_credit_output_controls()
                     @test objective_value(model) ≈ 100 * (3.0 - rate) atol=1e-6
                 end
                 ME.postprocess!(case, model)
+                # The solved case with other output settings
+                output_case(; output_settings...) = ME.Case([with_settings(system,
+                    ME.configure_settings((OutputSettings=(; output_settings...),)))], settings)
                 for format in ("csv", "csv.gz", "parquet")
-                    system.settings = ME.configure_settings((
-                        OutputFormat=(Costs=format,), WriteOutputs=(Duals=false,),
-                        OutputSignificantDigits=2))
                     output_dir = mktempdir(root)
-                    ME.write_outputs(output_dir, case, model)
+                    ME.write_outputs(output_dir, output_case(Format=(Costs=format,), Write=(Duals=false,),
+                        SignificantDigits=2), model)
                     results = joinpath(output_dir, "results")
                     path = joinpath(results, "flow_credits.$format")
                     @test isfile(path)
@@ -498,14 +501,12 @@ function test_credit_output_controls()
                     @test only(payments.discounted_payment) ≈ 100 * rate
                     @test only(payments.edge_id) == string(ME.id(electricity_edge(system.assets[1])))
                 end
-                system.settings = ME.configure_settings((OutputFormat="csv.gz", WriteOutputs=(Duals=false,)))
                 output_dir = mktempdir(root)
-                ME.write_outputs(output_dir, case, model)
+                ME.write_outputs(output_dir, output_case(Format="csv.gz", Write=(Duals=false,)), model)
                 @test isfile(joinpath(output_dir, "results", "flow_credits.csv.gz"))
 
-                system.settings = ME.configure_settings((WriteOutputs=(Costs=false, Duals=false,),))
                 output_dir = mktempdir(root)
-                ME.write_outputs(output_dir, case, model)
+                ME.write_outputs(output_dir, output_case(Write=(Costs=false, Duals=false)), model)
                 outputs = readdir(joinpath(output_dir, "results"))
                 @test !any(startswith("flow_credits."), outputs)
                 @test !any(startswith("costs."), outputs)

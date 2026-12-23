@@ -74,7 +74,7 @@ Asset-level shorthand follows each asset's existing VOM input mapping. Use a sup
 
 An unprefixed asset-level `flow_credit_rate` is not a common interface for all assets. Battery ignores it. BECCSHydrogen passes it to multiple edges, which can cause an eligibility error on an auxiliary edge. Use the explicit edge form when the asset's shorthand mapping is uncertain.
 
-Payment outputs use `flow_credits.csv` by default and the negative `FlowCredit` cost category. The payment file follows `WriteOutputs.Costs` and `OutputFormat.Costs`, including a global `OutputFormat` value. Disabling cost outputs also disables the payment file. Cost and payment outputs retain full numerical precision.
+Payment outputs use `flow_credits.csv` by default and the negative `FlowCredit` cost category. The payment file follows `OutputSettings.Write.Costs` and `OutputSettings.Format.Costs`, including a global `OutputSettings.Format` value. Disabling cost outputs also disables the payment file. Cost and payment outputs retain full numerical precision.
 
 ### Custom assets
 

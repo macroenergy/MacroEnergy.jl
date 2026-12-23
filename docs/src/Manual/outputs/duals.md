@@ -8,7 +8,7 @@
 
 **Files:** `balance_duals.csv`, `co2_cap_duals.csv`
 
-**Condition:** Both files are written only when `WriteOutputs.Duals` is `true` (the default) in `macro_settings.json`.
+**Condition:** Both files are written only when `OutputSettings.Write.Duals` is `true` (the default) in `case_settings.json`.
 
 Dual values (also called shadow prices or Lagrange multipliers) are the marginal costs associated with binding constraints in the optimization. Macro exports duals for two types of constraints:
 
@@ -58,22 +58,22 @@ CO₂ cap duals are the shadow prices of CO₂ cap budget constraints. In power 
 |---|---|---|
 | `Node` | String | Identifier of the CO₂ cap node (the node on which the cap constraint is defined) |
 | `CO2_Shadow_Price` | Float64 | (Discounted) shadow price of the CO₂ cap constraint (\$/tonne CO₂) — the marginal cost of tightening the cap by 1 tonne |
-| `CO2_Slack` | Float64 | Total weighted penalty cost associated with the CO₂ slack variable, if slack variables are present (only written when slack is non-zero) |
+| `CO2_Slack` | Float64 | Weighted sum over subperiods of the CO₂ cap slack (tonnes by which the cap is exceeded); empty for nodes without a slack |
 
 ### Interpretation
 
 - **`CO2_Shadow_Price`** is the carbon price implied by the model. If the CO₂ cap is non-binding, this value is `0.0`. A non-zero value indicates that the cap is binding.
-- **`CO2_Slack`** appears only when the CO₂ cap is modeled as a soft constraint (with slack variables and a penalty). It reports the total penalty cost incurred due to exceeding the cap.
+- **`CO2_Slack`** is filled when the CO₂ cap is modeled as a soft constraint (with slack variables and a penalty). Multiplying the reported slack by the node's `price_unmet_policy` in input units gives the penalty for one operating year. The detailed cost outputs report this penalty under `UnmetPolicyPenalty`. The undiscounted total multiplies the annual penalty by the number of years in the investment period. The discounted total reports the present value of those annual penalties at the start of the case.
 
 ## [Configuration](@id manual-outputs-duals-configuration)
 
 | Setting | File | Default | Effect |
 |---|---|---|---|
-| `WriteOutputs.Duals` | `macro_settings.json` | `true` | Set to `false` to skip writing both `balance_duals.csv` and `co2_cap_duals.csv`, and the extra solve that computes duals for models with integer variables. See [Selecting Outputs](@ref "manual-outputs-selecting"). |
-| `DualExportsEnabled` | `macro_settings.json` | — | **Deprecated**: use `WriteOutputs.Duals` instead. Still accepted with a deprecation warning. |
-| `OutputFormat` (or `OutputFormat.Duals`) | `macro_settings.json` | `"csv"` | Set to `"csv.gz"` or `"parquet"` to write both files compressed (`.csv.gz` or `.parquet`). See [Output Format and Size](@ref "manual-outputs-format"). |
-| `OutputSignificantDigits` | `macro_settings.json` | `null` | Set to an integer to round `balance_duals` to that many significant digits before writing. |
-| `WriteFullTimeseries` | `case_settings.json` | `false` | When `true` and TDR is active, also write full-year `balance_duals.csv` to `full_time_series/balance_duals.csv`. |
+| `OutputSettings.Write.Duals` | `case_settings.json` | `true` | Set to `false` to skip writing both `balance_duals.csv` and `co2_cap_duals.csv`, and the extra solve that computes duals for models with integer variables. See [Selecting Outputs](@ref "manual-outputs-selecting"). |
+| `DualExportsEnabled` | `case_settings.json` | — | **Deprecated**: use `OutputSettings.Write.Duals` instead. Still accepted with a deprecation warning. |
+| `OutputSettings.Format` (or `OutputSettings.Format.Duals`) | `case_settings.json` | `"csv"` | Set to `"csv.gz"` or `"parquet"` to write both files compressed (`.csv.gz` or `.parquet`). See [Output Format and Size](@ref "manual-outputs-format"). |
+| `OutputSettings.SignificantDigits` | `case_settings.json` | `null` | Set to an integer to round `balance_duals` to that many significant digits before writing. |
+| `OutputSettings.Write.FullTimeseries` | `case_settings.json` | `false` | When `true` and TDR is active, also write full-year `balance_duals.csv` to `full_time_series/balance_duals.csv`. |
 
 ## [Assumptions](@id manual-outputs-duals-assumptions)
 

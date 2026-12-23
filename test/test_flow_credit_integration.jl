@@ -114,7 +114,7 @@ function test_flow_credit_integration(root)
         for algorithm in ("Monolithic", "Benders"), scale in (1.0, 1000.0)
             system = make_flow_credit_system(demand = [90.0])
             electricity_edge(system.assets[1]).loss_fraction = [0.1]
-            system.settings = ME.configure_settings((OutputLayout=(Losses="long",),))
+            system = with_settings(system, ME.configure_settings((OutputSettings=(Layout=(Losses="long",),),)))
             settings = settings_for(; algorithm, scale, bounds = Dict(:1 => [-4000.0]))
             result = solve_flow_credit_case([system], settings, mktempdir(root))
             actual = algorithm == "Monolithic" ? objective_value(result.model) : last(result.model.convergence.UB_hist)
