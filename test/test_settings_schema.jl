@@ -187,7 +187,7 @@ function test_settings_defaults()
         @test default_benders_settings() == Dict(
             :MaxIter => 50, :MaxCpuTime => 7200, :ConvTol => 1e-3, :StabParam => 0.0, :StabDynamic => false,
             :IntegerInvestment => false, :Distributed => false, :ExpectFeasibleSubproblems => false,
-            :IncludeSubproblemSlacksAutomatically => false)
+            :IncludeSubproblemSlacksAutomatically => false, :OperatingCostLowerBounds => nothing)
         myopic = default_myopic_settings()
         @test myopic isa Dict{Symbol,Any}
         @test myopic == Dict(

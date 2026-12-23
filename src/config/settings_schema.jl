@@ -120,6 +120,9 @@ function benders_settings_spec()::InputBlock
             description="Skip feasibility cuts (use only if subproblems are always feasible)."),
         InputField(:IncludeSubproblemSlacksAutomatically, Bool, false;
             description="Automatically add slack variables to subproblems."),
+        # The entries are checked against the periods and subproblems in `set_operating_cost_lower_bounds!`
+        InputField(:OperatingCostLowerBounds, Union{Nothing,AbstractDict}, nothing;
+            description="Annual weighted operating-cost lower bounds per period and subproblem, in original currency. If not set, Macro computes them from the planning capacities."),
     ])
 end
 
