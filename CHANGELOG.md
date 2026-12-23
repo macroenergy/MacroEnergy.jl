@@ -14,6 +14,7 @@ and this project follows Julia package versioning through `Project.toml` release
 - Library assets read the commodity of their edges from the input, so these edges can end on sub-Commodity (`acts_like`) nodes: the `edge` of `VRE`, the `elec_edge` and `heat_edge` of `ElectricHeating`, the `heat_edge` of `ThermalHeating`, the `inflow_edge` and `spill_edge` of `HydroRes`, the `co2_storage_edge` of `CO2Injection`, and the `h2_edge` of `Electrolyzer`, `SyntheticAmmonia` and `SyntheticMethanol`. A commodity outside the default commodity's family, or one that is not defined, raises an `ArgumentError` naming the asset and the edge. `CO2StorageConstraint` applies to nodes of any `CO2Captured` sub-Commodity.
 - Added `write_json(io::IO, data::AbstractDict)` for writing JSON to a caller-owned stream without closing it.
 - Added `edge_losses.csv` output file to report the commodity lost on every edge with a nonzero `loss_fraction`, for all solution algorithms and in the full time series (key `Losses` in `OutputSettings.Layout`, `OutputSettings.Format` and `OutputSettings.Write`). Lossy `BidirectionalEdge`s now hold their `flow_pos`/`flow_neg` pair as fields.
+- Added the `NetFlowStorage` asset: a storage of any Commodity connected to its node by one signed `BidirectionalEdge`. With a lossless edge it cannot charge and discharge in the same time step; a loss on the edge applies in both directions, as on other bidirectional edges. A capacitated flow edge is the storage power for the duration constraints, and a variable O&M cost on the flow edge is charged on |flow|. A long-duration `NetFlowStorage` gets `LongDurationStorageImplicitMinMaxConstraint` with representative subperiods; the constraint counts the flow once, net of its loss, when a storage's charge and discharge edge are the same edge. Constraints that need separate charge and discharge edges raise an error.
 
 ### Fixed
 
@@ -49,6 +50,7 @@ and this project follows Julia package versioning through `Project.toml` release
 - Automatically created commodity nodes now use `<location>_<commodity>` IDs instead of reusing the location ID.
 - Location entries are normalized into a validated `LocationInput` with a required nonempty string ID and optional constraint and commodity dictionaries. Programmatic location dictionaries must use symbol keys, matching parsed JSON inputs; location-name strings remain supported.
 - Location loading now creates each location and its declared nodes before loading independent nodes and assets. Node and location IDs share one namespace, with collisions rejected by both registration methods. Input validation also rejects duplicate commodity nodes within a location and conflicting location assignments as objects are loaded or registered.
+- `Battery`, `GasStorage` and `HydroRes` add `LongDurationStorageImplicitMinMaxConstraint` to a long-duration storage only when the subperiods are representative. Otherwise the constraint was redundant, and building it only logged a warning.
 - Multi-System TDR copies configured asset directories to `inputs/system_<n>/assets`, avoiding repeated source directory names such as `assets/assets_1` when the destination is free of other dependencies.
 - `run_case` now chooses default optimizer attributes for the selected solver in Monolithic runs and independently for Benders planning and subproblems. Solvers without package defaults use their own settings. Explicit attribute tuples override the defaults.
 - All settings now live in one file, `settings/case_settings.json`, and apply to every period of the case. See "Migration guide" below.
@@ -79,6 +81,7 @@ and this project follows Julia package versioning through `Project.toml` release
 
 - Synced the tutorials with MacroEnergyExamples.jl: added Tutorial 3 (a three-zone multisector showcase) and a Benders decomposition section in Tutorial 1, and updated the code in Tutorials 0-2 to the current API (`scaling` argument of the result functions, `resource_type` output column, sign of storage charge flows).
 - Fixed the Tutorial 2 asset diagrams, which did not load on the deployed site, and a table-of-contents entry pointing to a tutorial page that does not exist.
+- Corrected the signs of the charge and discharge terms in the `LongDurationStorageImplicitMinMaxConstraint` docstring formula.
 
 ## [0.3.0 - rc] - 2026-10-14
 
