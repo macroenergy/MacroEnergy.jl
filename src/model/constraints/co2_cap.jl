@@ -37,28 +37,7 @@ function add_model_constraint!(ct::CO2CapConstraint, n::Node{CO2}, model::Model)
         )
     end
 
-    if haskey(price_unmet_policy(n), ct_type)
-        n.policy_slack_vars[Symbol(string(ct_type) * "_Slack")] = @variable(
-            model,
-            [w in subperiod_indices(n)],
-            lower_bound = 0.0,
-            base_name = "v" * string(ct_type) * "_Slack_$(id(n))_period$(period_index(n))"
-        )
-        eVariableCost = model[:eVariableCost]::AffExpr
-        for w in subperiod_indices(n)
-            add_to_expression!(
-                eVariableCost,
-                subperiod_weight(n, w) * price_unmet_policy(n, ct_type),
-                n.policy_slack_vars[Symbol(string(ct_type) * "_Slack")][w],
-            )
-
-            add_to_expression!(
-                subperiod_balance[w],
-                -subperiod_weight(n, w),
-                n.policy_slack_vars[Symbol(string(ct_type) * "_Slack")][w],
-            )
-        end
-    end
+    add_priced_policy_slack!(subperiod_balance, ct_type, n, model, -1)
 
     ct.constraint_ref = @constraint(
         model,

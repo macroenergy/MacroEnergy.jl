@@ -65,6 +65,8 @@ function generate_model(case::Case, opt::Dict{Symbol,Dict{Symbol,Any}}, ::Bender
     foreach(reject_deprecated_settings, case.systems)
     @info("*** Generating Benders decomposition model ***")
     
+    # The planning problem keeps its names whatever `EnableJuMPStringNames` says: MacroEnergySolvers
+    # and `write_benders_outputs` look its variables up by name.
     planning_model = Model()
     planning_optimizer = opt[:planning]
     optimizer = create_optimizer(planning_optimizer[:solver], opt_env(planning_optimizer[:solver]), planning_optimizer[:attributes])
@@ -94,6 +96,8 @@ function generate_model(case::Case, opt::Dict{Symbol,Dict{Symbol,Any}}, ::Bender
     scale_constraints!(case.systems[1], planning_model)
     
     bd_setup = settings.BendersSettings
+    # The distributed path empties the decomposed-system vector once the systems are on the workers,
+    # so it must not be read after this call.
     subproblems, linking_variables_sub = generate_subproblems(
         periods_decomp, opt[:subproblems], settings,
         bd_setup[:Distributed], bd_setup[:IncludeSubproblemSlacksAutomatically]
@@ -127,6 +131,8 @@ function generate_model(system::System, opt::Dict{Symbol,Dict{Symbol,Any}}, sett
     scale_constraints!(system, model)
     
     bd_setup = settings.BendersSettings
+    # The distributed path empties the decomposed-system vector once the systems are on the workers,
+    # so it must not be read after this call.
     subproblems, linking_variables_sub = generate_subproblems(
         period_decomp, opt[:subproblems], settings,
         bd_setup[:Distributed], bd_setup[:IncludeSubproblemSlacksAutomatically]

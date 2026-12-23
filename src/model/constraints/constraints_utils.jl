@@ -431,3 +431,22 @@ function constraint_types(m::Module = MacroEnergy)
     isempty(CONSTRAINT_TYPES) && register_constraint_types!(m)
     return CONSTRAINT_TYPES
 end
+
+# If `n` has a `price_unmet_policy` for `ct_type`, add a slack to each `subperiod_balance` and its cost to the objective.
+# `slack_sign` is the sign that relaxes the policy constraint: -1 for `<=` and 1 for `>=`.
+function add_priced_policy_slack!(subperiod_balance, ct_type::DataType, n::Node, model::Model, slack_sign::Int)
+    haskey(price_unmet_policy(n), ct_type) || return nothing
+
+    slack = n.policy_slack_vars[Symbol(string(ct_type) * "_Slack")] = @variable(
+        model,
+        [w in subperiod_indices(n)],
+        lower_bound = 0.0,
+        base_name = "v" * string(ct_type) * "_Slack_$(id(n))_period$(period_index(n))"
+    )
+    eVariableCost = model[:eVariableCost]::AffExpr
+    for w in subperiod_indices(n)
+        add_to_expression!(eVariableCost, subperiod_weight(n, w) * price_unmet_policy(n, ct_type), slack[w])
+        add_to_expression!(subperiod_balance[w], slack_sign * subperiod_weight(n, w), slack[w])
+    end
+    return nothing
+end

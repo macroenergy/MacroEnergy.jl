@@ -5,6 +5,7 @@ macro AbstractNodeBaseAttributes()
         min_nsd::Vector{Float64} = $node_defaults[:min_nsd]
         max_nsd::Vector{Float64} = $node_defaults[:max_nsd]
         non_served_demand::JuMPVariable = Matrix{VariableRef}(undef, 0, 0)
+        policy_budget_lower_bound::Dict{DataType,Float64} = Dict{DataType,Float64}()
         policy_budgeting_vars::Dict = Dict()
         policy_budgeting_constraints::Dict{DataType,JuMPConstraint} = Dict{DataType,JuMPConstraint}()  # Store policy budget constraint references
         policy_slack_vars::Dict = Dict()
@@ -33,6 +34,7 @@ end
     - demand::Union{Vector{Float64},Dict{Int64,Float64}}: Time series of demand values
     - max_nsd::Vector{Float64}: Maximum allowed non-served demand for each segment
     - non_served_demand::Union{JuMPVariable,Matrix{Float64}}: JuMP variables or matrix representing unmet demand
+    - policy_budget_lower_bound::Dict{DataType,Float64}: Mapping of policy types to an optional lower bound on their budgeting variables
     - policy_budgeting_vars::Dict: Policy budgeting variables for constraints
     - policy_budgeting_constraints::Dict{DataType,JuMPConstraint}: Policy budget constraint references (sum across subperiods, keyed by :ConstraintType)
     - policy_slack_vars::Dict: Policy slack variables for constraints
@@ -77,6 +79,7 @@ function make_node(data::AbstractDict{Symbol,Any}, time_data::TimeData, commodit
         demand = get(node_data, :demand, Vector{Float64}()),
         location = as_symbol_or_missing(get(node_data, :location, missing)),
         max_nsd = get(node_data, :max_nsd, [0.0]),
+        policy_budget_lower_bound = get(node_data, :policy_budget_lower_bound, Dict{DataType,Float64}()),
         price = get(node_data, :price, Vector{Float64}()),
         price_nsd = get(node_data, :price_nsd, [0.0]),
         price_unmet_policy = get(node_data, :price_unmet_policy, Dict{DataType,Float64}()),
@@ -109,6 +112,8 @@ max_non_served_demand(n::Node) = n.max_nsd;
 max_non_served_demand(n::Node, s::Int64) = max_non_served_demand(n)[s];
 non_served_demand(n::Node) = n.non_served_demand;
 non_served_demand(n::Node, s::Int64, t::Int64) = (non_served_demand(n)::MatrixVarOrDense)[s, t];
+policy_budget_lower_bound(n::Node) = n.policy_budget_lower_bound;
+policy_budget_lower_bound(n::Node, c::DataType) = policy_budget_lower_bound(n)[c];
 policy_budgeting_vars(n::Node) = n.policy_budgeting_vars;
 policy_slack_vars(n::Node) = n.policy_slack_vars;
 policy_budgeting_constraints(n::Node) = n.policy_budgeting_constraints;
@@ -162,6 +167,9 @@ function add_linking_variables!(n::Node, model::Model)
                 [w in subperiod_indices(n)],
                 base_name = "v" * string(ct_type) * "_Budget_$(id(n))_period$(period_index(n))"
             )
+            if haskey(policy_budget_lower_bound(n), ct_type)
+                set_lower_bound.(n.policy_budgeting_vars[Symbol(string(ct_type) * "_Budget")], policy_budget_lower_bound(n, ct_type))
+            end
         end
     end
 

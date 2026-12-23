@@ -18,6 +18,8 @@ function add_model_constraint!(ct::CO2StorageConstraint, n::Node{<:CO2Captured},
         )
     end
 
+    add_priced_policy_slack!(subperiod_balance, ct_type, n, model, -1)
+
     ct.constraint_ref = @constraint(
         model,
         [w in subperiod_indices(n)],

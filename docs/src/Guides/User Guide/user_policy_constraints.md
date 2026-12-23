@@ -11,6 +11,7 @@ The following sections describe the steps to add these constraints to a system:
 
 - [Adding a CO₂ cap constraint](@ref)
 - [Adding a CO₂ storage annual constraint](@ref)
+- [Bounding the policy budgets](@ref)
 
 !!! note "Nodes file"
     To add a policy constraint to a node, the user needs to edit the nodes file in the system (typically located at `system/nodes.json`). For more information about the nodes file, please refer to the [Adding a Node to a System](@ref) page.
@@ -120,6 +121,16 @@ To add a CO₂ storage annual constraint to a `CO2Captured` node in a system, th
 }
 ```
 
+3\. (Optional) Allow the injection to exceed this value at a cost, using the `price_unmet_policy` field:
+
+```json
+{
+    "price_unmet_policy": {
+        "CO2StorageConstraint": 100  // e.g. 100 USD/tonne penalty cost
+    }
+}
+```
+
 Consequently, the `nodes.json` file should have a `CO2Captured` node with the following structure:
 
 ```json
@@ -143,7 +154,7 @@ Consequently, the `nodes.json` file should have a `CO2Captured` node with the fo
 }
 ```
 
-3\. Link the `CO2Captured` node's **id** to the `co2_storage` key of assets in the system with CO₂ storage edges to track their CO₂ storage:
+4\. Link the `CO2Captured` node's **id** to the `co2_storage` key of assets in the system with CO₂ storage edges to track their CO₂ storage:
 
 ```json
 {
@@ -160,4 +171,40 @@ Consequently, the `nodes.json` file should have a `CO2Captured` node with the fo
 }
 ```
 
-Macro will automatically track all CO₂ injection from assets linked to the `co2_storage` node and constrain the total injection to the value set in the `rhs_policy` key.
+Macro will automatically track all CO₂ injection from assets linked to the `co2_storage` node and constrain the total injection to the value set in the `rhs_policy` key (unless a penalty is applied using the `price_unmet_policy` field).
+
+## Bounding the policy budgets
+
+Macro splits the `rhs_policy` ``C`` of a policy constraint into one budget ``q_w`` per subperiod ``w``. For a CO₂ cap:
+
+```math
+\begin{aligned}
+    E_w &\leq q_w \qquad \forall w \\
+    \sum_w q_w &= C
+\end{aligned}
+```
+
+where ``E_w`` are the weighted net emissions of subperiod ``w``. The budgets are free by default, so they can be negative. With Benders decomposition, the planning problem can then give a subperiod a negative budget that makes its subproblem infeasible.
+
+The optional field `policy_budget_lower_bound` sets a lower bound on the budgets of a node:
+
+```json
+{
+    "policy_budget_lower_bound": {
+        "CO2CapConstraint": 0
+    }
+}
+```
+
+Use a lower bound of zero only if all of these are true:
+
+- **``C \geq 0``**: the `rhs_policy` is not negative.
+- **``E_w \geq 0`` in every subperiod**: all edges connected to the node are unidirectional and flow into it. This is not the case if an asset removes CO₂ from the node, such as direct air capture or BECCS.
+- **No slacks relax the constraint**: the node has no `price_unmet_policy` for it, `IncludeSubproblemSlacksAutomatically` is `false` in the Benders settings, and no slacks are added to it later.
+
+In this case every feasible solution already has ``q_w \geq 0``, so the bound does not change the results.
+
+!!! warning "Macro does not check these conditions"
+    If one of them is not true, the lower bound can make the model infeasible or change its solution.
+
+The same conditions apply to `CO2StorageConstraint`, where ``E_w`` is the CO₂ injected in subperiod ``w``.

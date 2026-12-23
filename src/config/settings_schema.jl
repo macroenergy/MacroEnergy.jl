@@ -75,9 +75,9 @@ function settings_spec()::InputBlock
         InputField(:ConstraintScaling, Bool, false;
             description="Scale the optimization model constraints to make it more numerically stable."),
         InputField(:EnableJuMPDirectModel, Bool, false;
-            description="Generate a JuMP direct model. Ignored when Benders decomposition is used."),
+            description="Generate a JuMP direct model. Under Benders it applies to the operational subproblems only."),
         InputField(:EnableJuMPStringNames, Bool, false;
-            description="Attach a string name to each JuMP variable. Ignored when Benders decomposition is used."),
+            description="Attach a string name to each JuMP variable. Under Benders it applies to the operational subproblems; the planning problem always has names."),
         InputField(:AllowImplicitTopLevelCommodities, Bool, true;
             description="Treat unknown plain commodity names in `commodities.json` as new top-level commodities instead of raising an error."),
         InputField(:WriteSubcommodities, Bool, true;

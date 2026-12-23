@@ -90,8 +90,8 @@ The `settings` folder contains `case_settings.json`, which holds all the setting
 | ConstraintScaling | True, False | False | If true, the model will scale the optimization model constraints to make it more numerically stable. |
 | AllowImplicitTopLevelCommodities | True, False | True | If true, unknown plain commodity names in `commodities.json` are treated as new top-level commodities inheriting from `Commodity`; if false, unknown names raise an error. |
 | WriteSubcommodities | True, False | True | If true, the model will write the subcommodities created by the user to file. |
-| EnableJuMPStringNames | True, False | False | If true, the model will attach a string name to each JuMP variables. Ignored when Benders decomposition is used. |
-| EnableJuMPDirectModel | True, False | False | If true, the model will be generate a JuMP direct model. Ignored when Benders decomposition is used. |
+| EnableJuMPStringNames | True, False | False | If true, the model will attach a string name to each JuMP variables. Under Benders decomposition it applies to the operational subproblems; the planning problem always has names, since its variables are looked up by name. |
+| EnableJuMPDirectModel | True, False | False | If true, the model will be generate a JuMP direct model. Under Benders decomposition it applies to the operational subproblems; the planning problem is never a direct model. |
 | AutoCreateNodes | True, False | False | If true, the model will automatically create a new Node if Macro is asked to find a Node of a given Commodity at a Location and the Node does not exist. |
 | AutoCreateLocations | True, False | True |  If true, the model will automatically create a new Location if Macro comes across a Node which is a assigned to a Location that does not exist. |
 | Retrofitting | True, False | False | If true, the model will consider retrofit investments. |

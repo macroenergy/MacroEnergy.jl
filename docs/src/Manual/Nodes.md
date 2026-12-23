@@ -87,6 +87,7 @@ For example, a city Location might contain `Node{Electricity}`, `Node{NaturalGas
 
 | Field                 | Type               | Description                                 | Units    | Default                 |
 |-----------------------|--------------------|---------------------------------------------|----------|-------------------------|
+| `policy_budget_lower_bound` | `Dict{Symbol,Any}` | Optional lower bound on the share of `rhs_policy` given to each subperiod (see [Bounding the policy budgets](@ref)) | `varies` | `Dict{Symbol,Any}()` |
 | `price_unmet_policy`  | `Dict{Symbol,Any}` | Penalty costs for unmet policy constraints  | `varies` | `Dict{Symbol,Any}()`    |
 | `rhs_policy`          | `Dict{Symbol,Any}` | Right-hand side values for policy constraints | `varies` | `Dict{Symbol,Any}()`  |
 
@@ -236,6 +237,8 @@ Methods for managing policy constraints and variables.
 
 | Method | Description | Return Type |
 |--------|-------------|-------------|
+| `policy_budget_lower_bound(n::Node)` | Get lower bounds on the policy budgeting variables | `Dict{DataType,Float64}` |
+| `policy_budget_lower_bound(n::Node, c::DataType)` | Get lower bound on the budgeting variables of policy constraint of type c | `Float64` |
 | `policy_budgeting_vars(n::Node)` | Get policy budgeting variables | `Dict` |
 | `policy_slack_vars(n::Node)` | Get policy slack variables | `Dict` |
 | `price_unmet_policy(n::Node)` | Get penalty prices for unmet policy constraints | `Dict{DataType,Float64}` |

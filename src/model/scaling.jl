@@ -88,6 +88,7 @@ function _scale_object!(n::Node, factor::Float64, visited::Set{UInt64})
     end
     _scale_dict_values!(n.price_unmet_policy, factor)
     _scale_dict_values!(n.rhs_policy, factor)
+    _scale_dict_values!(n.policy_budget_lower_bound, factor)
     for seg in values(n.supply)
         _scale_object!(seg, factor)
     end
