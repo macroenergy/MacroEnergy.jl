@@ -12,6 +12,8 @@ include("asset_test_utilities.jl")
 using .AssetTestUtilities
 
 import MacroEnergy:
+    AbstractTypeConstraint,
+    AggregatedDemandConstraint,
     BalanceConstraint,
     BalanceData,
     CapacityConstraint,
@@ -24,6 +26,7 @@ import MacroEnergy:
     TimeData,
     availability,
     end_vertex,
+    get_nodes,
     id,
     make,
     pv_period_investment_cost,
@@ -219,6 +222,21 @@ function test_input_errors()
         @test_throws "same node" flex_case(eff = 1.0, delay = 2, advance = 2, serve_node = :other)
         @test_throws "not a defined commodity" flex_case(eff = 1.0, delay = 2, advance = 2,
             storage = Dict{Symbol,Any}(:commodity => "NotACommodity"))
+    end
+    @testset "the node needs an hourly demand balance: $balance" for (balance, constraints) in (
+            :demand_flow => [AggregatedDemandConstraint()], :exogenous => [], :exogenous => [BalanceConstraint()])
+        system = flex_system()
+        node = only(get_nodes(system))
+        node.constraints = AbstractTypeConstraint[constraints...]
+        node.balance_data = Dict(balance => BalanceData())
+        @test_throws "node elec needs an hourly demand balance" make(FlexDemand,
+            flex_data(eff = 1.0, delay = 2, advance = 2), system)
+    end
+    @testset "the node needs a demand: $(length(demand)) values" for demand in (Float64[], [0.0], zeros(T))
+        system = flex_system()
+        only(get_nodes(system)).demand = demand
+        @test_throws "node elec has no demand to shift" make(FlexDemand,
+            flex_data(eff = 1.0, delay = 2, advance = 2), system)
     end
 end
 

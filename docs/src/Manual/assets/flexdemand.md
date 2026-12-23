@@ -125,6 +125,7 @@ The three flexible demand parameters are required, as in GenX.
 Units are those of the commodity, for example MWh for Electricity. The defer and serve edges must connect to the same node.
 
 ### Constraints and restrictions
+- The node must have an hourly demand balance, i.e. a `BalanceConstraint` on its demand, and a nonzero demand in at least one time step; otherwise the asset raises an error. On a node with only an `AggregatedDemandConstraint`, the model already chooses when to meet the demand, so there is no hourly demand to shift.
 - The storage `BalanceConstraint` and the defer edge `CapacityConstraint` are on by default, and setting either to `false` raises an error.
 - The asset adds the [`FlexDemandConstraint`](@ref flex_demand_constraint_ref) to its storage from the three flexible demand parameters. Listing it, or any other storage constraint, in the input raises an error.
 - The storage has no energy capacity: `storage_can_expand` must be false and `storage_existing_capacity` 0. A storage `loss_fraction` and `long_duration` are not supported.

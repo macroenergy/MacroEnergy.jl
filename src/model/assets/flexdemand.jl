@@ -192,6 +192,13 @@ function make(asset_type::Type{FlexDemand}, data::AbstractDict{Symbol,Any}, syst
     )
     serve_start_node === defer_end_node ||
         throw(ArgumentError("FlexDemand $id: the defer_edge and serve_edge must connect to the same node."))
+    # The asset shifts an hourly demand. Without one, as with only an AggregatedDemandConstraint, the model already
+    # chooses when to meet the demand, and there is nothing to defer.
+    (any(c -> c isa BalanceConstraint, defer_end_node.constraints) && haskey(defer_end_node.balance_data, :demand)) ||
+        throw(ArgumentError("FlexDemand $id: node $(defer_end_node.id) needs an hourly demand balance, " *
+            "i.e. a BalanceConstraint on its demand."))
+    any(!iszero, demand(defer_end_node)) ||
+        throw(ArgumentError("FlexDemand $id: node $(defer_end_node.id) has no demand to shift; set its demand."))
 
     # level(t) = level(t-1) + defer(t) - efficiency * serve(t). Macro negates the coefficient of an edge leaving the
     # storage, so the outgoing defer edge gets -1 and the incoming serve edge -efficiency.
