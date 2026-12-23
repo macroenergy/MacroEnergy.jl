@@ -158,9 +158,12 @@ function write_credit_case!(dir; rate)
     mkpath(joinpath(dir, "settings"))
     cp(joinpath(SMALL_CASE, "assets"), joinpath(dir, "assets"))
     cp(joinpath(SMALL_CASE, "system"), joinpath(dir, "system"))
-    cp(joinpath(SMALL_CASE, "system_data.json"), joinpath(dir, "system_data.json"))
-    write_json(joinpath(dir, "settings", "macro_settings.json"), Dict("ConstraintScaling" => true, "OutputLayout" => "long"))
-    write_json(joinpath(dir, "settings", "case_settings.json"), Dict("SolutionAlgorithm" => "Monolithic"))
+    # All settings are in case_settings.json, so the period needs no `settings` entry of its own.
+    system_data = JSON3.read(read(joinpath(SMALL_CASE, "system_data.json"), String), Dict{String,Any})
+    delete!(only(system_data["case"]), "settings")
+    write_json(joinpath(dir, "system_data.json"), system_data)
+    write_json(joinpath(dir, "settings", "case_settings.json"), Dict("SolutionAlgorithm" => "Monolithic",
+        "ConstraintScaling" => true, "OutputSettings" => Dict("Layout" => "long")))
     vre_file = joinpath(dir, "assets", "vre.json")
     data = JSON3.read(read(vre_file, String), Dict{String,Any}; allow_inf = true)
     for vre in data["VRE"]["instance_data"]

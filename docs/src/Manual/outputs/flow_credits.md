@@ -1,6 +1,6 @@
 # [Flow Credit Payments Output](@id manual-outputs-flow_credit)
 
-The payment file follows the `Costs` output controls. Set `WriteOutputs.Costs=false` to omit it. `OutputFormat.Costs`, or a global `OutputFormat`, selects `.csv`, `.csv.gz`, or `.parquet`. CSV is the default. Payment values retain full precision.
+The payment file follows the `Costs` output controls. Set `OutputSettings.Write.Costs` to `false` to omit it. `OutputSettings.Format.Costs`, or a global `OutputSettings.Format`, selects `.csv`, `.csv.gz`, or `.parquet`. CSV is the default. Payment values retain full precision.
 
 ## Contents
 
@@ -12,7 +12,7 @@ The payment file follows the `Costs` output controls. Set `WriteOutputs.Costs=fa
 
 Macro writes this file in each period's results directory. It reports nonnegative flow credit payments, with one row per resource and eligible edge. Monolithic and Benders use the same columns. Benders combines representative subperiods without merging different resource IDs.
 
-The file uses a fixed long format, independent of `OutputLayout`. Zero-rate edges are omitted. If all rates are zero, the file contains only the header. An edge with a positive rate and no flow can have a zero-payment row.
+The file uses a fixed long format, independent of `OutputSettings.Layout`. Zero-rate edges are omitted. If all rates are zero, the file contains only the header. An edge with a positive rate and no flow can have a zero-payment row.
 
 ## [Columns](@id manual-outputs-flow_credit-columns)
 

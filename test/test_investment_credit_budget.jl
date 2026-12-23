@@ -240,7 +240,7 @@ end
 ########################## Solve and write through the case workflow ##########################
 
 function settings_for(; algorithm = "Monolithic", horizon = "PerfectForesight")
-    return ME.configure_case(Dict{Symbol,Any}(
+    return ME.configure_settings(Dict{Symbol,Any}(
         :SolutionAlgorithm => algorithm, :ExpansionHorizon => horizon,
         :PeriodLengths => [1], :DiscountRate => 0.0,
         :BendersSettings => Dict{Symbol,Any}(

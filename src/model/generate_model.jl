@@ -1,4 +1,5 @@
 function generate_model(case::Case, opt::Optimizer, ::Monolithic)
+    foreach(reject_deprecated_settings, case.systems)
     @info("*** Generating monolithic model ***")
 
     if case.systems[1].settings.EnableJuMPDirectModel
@@ -34,6 +35,7 @@ function generate_model(case::Case, opt::Optimizer, ::Monolithic)
 end
 
 function generate_model(system::System, opt::Optimizer, settings::NamedTuple, ::Monolithic)
+    reject_deprecated_settings(system)
     @info("*** Generating monolithic model for period $(period_index(system)) ***")
 
     if system.settings.EnableJuMPDirectModel
@@ -60,6 +62,7 @@ function generate_model(system::System, opt::Optimizer, settings::NamedTuple, ::
 end
 
 function generate_model(case::Case, opt::Dict{Symbol,Dict{Symbol,Any}}, ::Benders)
+    foreach(reject_deprecated_settings, case.systems)
     @info("*** Generating Benders decomposition model ***")
     
     planning_model = Model()
@@ -100,6 +103,7 @@ function generate_model(case::Case, opt::Dict{Symbol,Dict{Symbol,Any}}, ::Bender
 end
 
 function generate_model(system::System, opt::Dict{Symbol,Dict{Symbol,Any}}, settings::NamedTuple, ::Benders)
+    reject_deprecated_settings(system)
     @info("*** Generating Benders decomposition model ***")
     
     model = Model()
@@ -549,7 +553,7 @@ function discount_fixed_costs!(y::Union{AbstractEdge,AbstractStorage},settings::
         nothing
     end
 
-    # This PV is relative to the start of the Case, not the start of the period
+    # PV at the start of the period; `finalize_model_objective!` discounts it to the start of the Case
     y.pv_period_investment_cost = annualized_investment_cost(y) * present_value_annuity_factor(discount_rate, payment_years_remaining)
     
     period_pv_annuity_factor = present_value_annuity_factor(discount_rate, period_length)

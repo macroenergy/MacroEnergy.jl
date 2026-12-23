@@ -1,6 +1,6 @@
 # [Investment Credits Output](@id manual-outputs-investment_credit)
 
-The credit files, `investment_credits.csv` and [`investment_credit_budgets.csv`](@ref manual-outputs-investment_credit-budgets), follow the `Costs` output controls. Set `WriteOutputs.Costs=false` to omit them. `OutputFormat.Costs`, or a global `OutputFormat`, selects `.csv`, `.csv.gz`, or `.parquet`. CSV is the default. Values retain full precision.
+The credit files, `investment_credits.csv` and [`investment_credit_budgets.csv`](@ref manual-outputs-investment_credit-budgets), follow the `Costs` output controls. Set `OutputSettings.Write.Costs` to `false` to omit them. `OutputSettings.Format.Costs`, or a global `OutputSettings.Format`, selects `.csv`, `.csv.gz`, or `.parquet`. CSV is the default. Values retain full precision.
 
 ## Contents
 
@@ -12,7 +12,7 @@ The credit files, `investment_credits.csv` and [`investment_credit_budgets.csv`]
 
 Macro writes this file in each period's results directory. It reports investment credits, with one row per resource and credited component (edge or storage). Monolithic and Benders use the same columns.
 
-The file uses a fixed long format, independent of `OutputLayout`. Zero-rate components and components that cannot expand are omitted. If all rates are zero, the file contains only the header. A component with a positive rate and no new capacity has a zero-credit row.
+The file uses a fixed long format, independent of `OutputSettings.Layout`. Zero-rate components and components that cannot expand are omitted. If all rates are zero, the file contains only the header. A component with a positive rate and no new capacity has a zero-credit row.
 
 ## [Columns](@id manual-outputs-investment_credit-columns)
 

@@ -159,11 +159,11 @@ For `FlowCredit`, ``P`` is the nonnegative annual weighted payment.
 
 | Setting | File | Default | Effect |
 |---|---|---|---|
-| `OutputLayout` (or `OutputLayout.Costs`) | `macro_settings.json` | `"long"` | Set to `"wide"` to pivot all cost files. For `costs.csv`/`undiscounted_costs.csv`, the three rows become a single row with variable names as columns. For the breakdown files, cost categories are pivoted to columns and a `Total` column is added. |
-| `OutputFormat` (or `OutputFormat.Costs`) | `macro_settings.json` | `"csv"` | Set to `"csv.gz"` or `"parquet"` to write a compressed file (`.csv.gz` or `.parquet`). See [Output Format and Size](@ref "manual-outputs-format"). |
-| `WriteOutputs.Costs` | `macro_settings.json` | `true` | Set to `false` to skip this output. See [Selecting Outputs](@ref "manual-outputs-selecting"). |
+| `OutputSettings.Layout` (or `OutputSettings.Layout.Costs`) | `case_settings.json` | `"long"` | Set to `"wide"` to pivot all cost files. For `costs.csv`/`undiscounted_costs.csv`, the three rows become a single row with variable names as columns. For the breakdown files, cost categories are pivoted to columns and a `Total` column is added. |
+| `OutputSettings.Format` (or `OutputSettings.Format.Costs`) | `case_settings.json` | `"csv"` | Set to `"csv.gz"` or `"parquet"` to write a compressed file (`.csv.gz` or `.parquet`). See [Output Format and Size](@ref "manual-outputs-format"). |
+| `OutputSettings.Write.Costs` | `case_settings.json` | `true` | Set to `false` to skip this output. See [Selecting Outputs](@ref "manual-outputs-selecting"). |
 
-The separate [flow credit payment file](@ref manual-outputs-flow_credit) also follows `WriteOutputs.Costs` and the cost output format. It retains one row per credited resource and edge. `OutputLayout.Costs` does not pivot this payment table, and `OutputSignificantDigits` does not round its values.
+The separate [flow credit payment file](@ref manual-outputs-flow_credit) also follows `OutputSettings.Write.Costs` and the cost output format. It retains one row per credited resource and edge. `OutputSettings.Layout.Costs` does not pivot this payment table, and `OutputSettings.SignificantDigits` does not round its values.
 
 ## [Assumptions](@id manual-outputs-costs-assumptions)
 
@@ -178,7 +178,7 @@ The separate [flow credit payment file](@ref manual-outputs-flow_credit) also fo
 
 ### `costs.csv` (wide format, typical single-period model)
 
-With `OutputLayout.Costs = "wide"`, the three rows are pivoted into a single row with one column per cost variable:
+With `OutputSettings.Layout.Costs = "wide"`, the three rows are pivoted into a single row with one column per cost variable:
 
 | DiscountedFixedCost | DiscountedVariableCost | DiscountedTotalCost |
 |---|---|---|
@@ -208,7 +208,7 @@ The metadata columns (`case_name`, `commodity`, `zone`, `resource_id`, `componen
 
 ### `costs_by_type.csv` (wide format)
 
-With `OutputLayout.Costs = "wide"`, cost categories are pivoted to columns and a `Total` column is added:
+With `OutputSettings.Layout.Costs = "wide"`, cost categories are pivoted to columns and a `Total` column is added:
 
 | type | Investment | FixedOM | VariableOM | Fuel | Startup | NonServedDemand | Supply | UnmetPolicyPenalty | Total |
 |---|---|---|---|---|---|---|---|---|---|

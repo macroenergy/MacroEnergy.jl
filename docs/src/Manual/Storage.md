@@ -94,7 +94,7 @@ While single period cycles are fine for storage which usually discharge within t
 | `annualized_investment_cost` | Union{Nothing,Float64} | Annualized CAPEX                     | \$/MWh/yr | calculated |
 | `investment_credit_rate` | Float64                   | Share of the investment cost of new capacity credited ([investment credit](@ref user_investment_credit)); a [budget](@ref investment_credit_budget) can cap the total credit | fraction | 0.0 |
 | `fixed_om_cost`          | Float64                   | Fixed O&M costs                       | \$/MWh/yr | 0.0        |
-| `variable_om_cost`       | Float64                   | Variable O&M costs                    | \$/MWh    | 0.0        |
+| `variable_om_cost`       | Float64                   | Unused on storage. Set variable O&M on a charge or discharge edge. | \$/MWh | 0.0 |
 | `wacc`                   | Float64                   | Weighted average cost of capital      | fraction | 0.0        |
 | `lifetime`               | Int                       | Asset lifetime in years               | years    | 1          |
 | `capital_recovery_period` | Int                      | Investment recovery period            | years    | 1          |
@@ -187,6 +187,8 @@ LongDurationStorage{T}(; id::Symbol, timedata::TimeData, [additional_fields...])
 
 Direct constructors using keyword arguments for all fields.
 
+The keyword constructors accept `variable_om_cost` on the storage component, but the objective ignores it. For variable O&M per unit charged, set `variable_om_cost` on the charge edge. For variable O&M per unit delivered, set it on the discharge edge.
+
 | Parameter   | Type                         | Description                           | Required |
 |-------------|------------------------------|---------------------------------------|----------|
 | `id`        | Symbol                       | Unique identifier                     | Yes      |
@@ -207,6 +209,8 @@ LongDurationStorage(id::Symbol, data::Dict{Symbol,Any}, time_data::TimeData, com
 ```
 
 Creates Storage components from input data dictionary, time data, and commodity type.
+
+These constructors call `make_storage` or `make_long_duration_storage`, which throw an `ArgumentError` if the storage dictionary contains a nonzero `variable_om_cost`.
 
 | Parameter    | Type                       | Description                              |
 |--------------|----------------------------|------------------------------------------|
