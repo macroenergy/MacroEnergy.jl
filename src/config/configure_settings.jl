@@ -15,7 +15,7 @@ end
 # JSON has no comments, so keys starting with `#` are comments: they are dropped at every level.
 settings_dict(x) = x
 settings_dict(x::Union{AbstractDict,NamedTuple}) =
-    OrderedDict{Symbol,Any}(Symbol(k) => settings_dict(v) for (k, v) in pairs(x) if !startswith(String(k), "#"))
+    OrderedDict{Symbol,Any}(Symbol(k) => settings_dict(v) for (k, v) in pairs(x) if !startswith(string(k), "#"))
 # Configured settings hold the solution algorithm and expansion horizon as objects. Back to their
 # names, so that configured settings can be configured again (e.g., after a `merge` in Julia).
 settings_dict(x::Union{AbstractSolutionAlgorithm,AbstractExpansionHorizon}) = setting_to_json(x)

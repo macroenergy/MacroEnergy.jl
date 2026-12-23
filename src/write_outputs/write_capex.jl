@@ -78,20 +78,9 @@ function get_capex(system::System, scaling::Float64=1.0, discount_rate::Float64=
     df[!, (!isa).(eachcol(df), Vector{Missing})]
 end
 
-# Return the CAPEX value (investment_cost × new_capacity) for a component.
-# If investment_cost == 0 but annualized_investment_cost is set, back-calculate
-# the upfront cost from the annualized cost and the capital recovery factor.
+# Return the CAPEX value (overnight investment cost × new_capacity) for a component.
 # discount_rate is the fallback when wacc is missing, matching compute_annualized_costs!.
 function _capex_value(obj::Union{AbstractEdge, AbstractStorage}, discount_rate::Float64=0.0)
     (has_capacity(obj) && can_expand(obj)) || return 0.0
-
-    inv_cost = investment_cost(obj)
-    if inv_cost == 0.0
-        ann_inv_cost = annualized_investment_cost(obj)
-        (isnothing(ann_inv_cost) || ann_inv_cost == 0.0) && return 0.0
-        w = ismissing(wacc(obj)) ? discount_rate : wacc(obj)
-        inv_cost = ann_inv_cost / capital_recovery_factor(w, capital_recovery_period(obj))
-    end
-
-    return inv_cost * Float64(value(new_capacity(obj)))
+    return overnight_investment_cost(obj, discount_rate) * Float64(value(new_capacity(obj)))
 end

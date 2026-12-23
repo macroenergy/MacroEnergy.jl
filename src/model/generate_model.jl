@@ -277,14 +277,33 @@ end
 
 function planning_model!(a::AbstractAsset, model::Model)
     for t in fieldnames(typeof(a))
-        planning_model!(getfield(a, t), model)
+        component = getfield(a, t)
+        if component isa Union{AbstractEdge,AbstractStorage} && !iszero(investment_credit_rate(component)) && !has_capacity(component)
+            throw(ArgumentError("Positive investment_credit_rate requires a component with has_capacity=true: $(id(a)).$t."))
+        end
+        planning_model!(component, model)
     end
     return nothing
 end
 
 function operation_model!(a::AbstractAsset, model::Model)
+    default_edges = nothing
     for t in fieldnames(typeof(a))
-        operation_model!(getfield(a, t), model)
+        component = getfield(a, t)
+        if component isa AbstractEdge && !iszero(flow_credit_rate(component))
+            # Eligibility follows the asset definition, before input overrides.
+            # Obtain defaults only for assets with a nonzero credit.
+            if isnothing(default_edges)
+                asset_type = Base.typename(typeof(a)).wrapper
+                defaults = default_data(asset_type, id(a), "full")
+                default_edges = get(defaults, :edges, Dict{Symbol,Any}())
+            end
+            edge_defaults = get(default_edges, t, Dict{Symbol,Any}())
+            if get(edge_defaults, :has_capacity, false) !== true
+                throw(ArgumentError("Positive flow_credit_rate requires an edge with has_capacity=true in the asset's default definition: $(id(a)).$t."))
+            end
+        end
+        operation_model!(component, model)
     end
     return nothing
 end
@@ -472,6 +491,23 @@ function compute_annualized_costs!(y::Union{AbstractEdge,AbstractStorage},settin
         y.annualized_investment_cost = investment_cost(y) * capital_recovery_factor(wacc(y), capital_recovery_period(y));
     end
     return nothing
+end
+
+"""
+    overnight_investment_cost(y, discount_rate=missing)
+
+Overnight investment cost per unit of new capacity of `y`: its `investment_cost`, or, when only
+`annualized_investment_cost` is given, that cost divided by the capital recovery factor of `wacc`
+(`discount_rate` when `wacc` is missing).
+"""
+function overnight_investment_cost(y::Union{AbstractEdge,AbstractStorage}, discount_rate=missing)
+    cost = investment_cost(y)
+    iszero(cost) || return cost
+    annualized = annualized_investment_cost(y)
+    (isnothing(annualized) || iszero(annualized)) && return 0.0
+    w = ismissing(wacc(y)) ? discount_rate : wacc(y)
+    ismissing(w) && error("$(id(y)) gives only `annualized_investment_cost` and no `wacc`, so its overnight investment cost is unknown; set its `wacc` or `investment_cost`")
+    return annualized / capital_recovery_factor(w, capital_recovery_period(y))
 end
 
 function compute_annualized_costs!(g::Transformation,settings::NamedTuple)

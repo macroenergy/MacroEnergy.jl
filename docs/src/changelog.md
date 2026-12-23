@@ -11,6 +11,11 @@ and this project follows Julia package versioning through `Project.toml` release
 
 ### Added
 
+- Commodity-independent flow credits through `flow_credit_rate`, with separate cost accounting, period-specific rates, and parameter scaling. Positive credits require unidirectional edges with `has_capacity=true` in the asset defaults; user capacity overrides do not change eligibility.
+- Benders sets a default lower bound on each subproblem's operating cost, affine in the planning capacities, when flow credits, a negative `variable_om_cost` or a negative supply price can make that cost negative. `BendersSettings.OperatingCostLowerBounds` optionally replaces it. The automatic-slack penalty uses absolute cost coefficients, so subproblem slacks can be used with flow credits.
+- `flow_credits.csv` with resource and edge identity, weighted flow, commodity identity, and annual, period, and discounted payments. Cost breakdowns include a negative `FlowCredit` category.
+- Added `investment_credit_rate` to edges and storages: the share of the investment cost of new capacity returned as a credit, between 0 and 1, e.g. an investment tax credit. The credit is subtracted once from the investment cost in the objective, reported as the negative `InvestmentCredit` cost category and written to `investment_credits.csv` (follows `WriteOutputs.Costs`). Without a budget it adds no variables or constraints, and Benders needs no additional settings.
+- Added `InvestmentCreditBudgetConstraint`, a system-wide or per-location cap on the overnight investment credit of the new capacity built in a period (`{"budget": <currency>}`). Credited components in a budget's scope get a credited capacity, shared by all budgets of the period, that receives the credit instead of their new capacity. A component that gives only `annualized_investment_cost` needs a `wacc` to be in a budget's scope. `investment_credits.csv` reports the credited capacity, and `investment_credit_budgets.csv` reports each budget's use, utilization and shadow price (`NaN` under Benders). A period without a budget gets one `all` row with an infinite budget and zero utilization and shadow price.
 - `MacroEnergy.migrate_settings(path; dry_run=true)` updates the settings of a case written for an earlier version: it moves the settings of `macro_settings.json` into `case_settings.json` under their current names, and removes the `settings` entries of the periods from `system_data.json`. It also replaces the deprecated `"SolutionAlgorithm": "Myopic"`. By default it only reports the changes, with a table of the settings that are not at their default before and after the update. It only changes files inside the case folder.
 - Added a `commodities` object to location inputs for defining commodity nodes directly in `locations.json`, including demand, supply segments, time series, and node constraints. Empty objects use existing node defaults and generate `<location>_<commodity>` node IDs; explicit IDs override the default. Existing location-name strings and independent `nodes.json` definitions remain supported.
 - Library assets read the commodity of their edges from the input, so these edges can end on sub-Commodity (`acts_like`) nodes: the `edge` of `VRE`, the `elec_edge` and `heat_edge` of `ElectricHeating`, the `heat_edge` of `ThermalHeating`, the `inflow_edge` and `spill_edge` of `HydroRes`, the `co2_storage_edge` of `CO2Injection`, and the `h2_edge` of `Electrolyzer`, `SyntheticAmmonia` and `SyntheticMethanol`. A commodity outside the default commodity's family, or one that is not defined, raises an `ArgumentError` naming the asset and the edge. `CO2StorageConstraint` applies to nodes of any `CO2Captured` sub-Commodity.
@@ -19,6 +24,8 @@ and this project follows Julia package versioning through `Project.toml` release
 
 ### Fixed
 
+- Preserve empty cost tables for cases with zero operating costs.
+- Flow-credit payment outputs follow the cost-output enable and format settings, including CSV, compressed CSV, and Parquet. Empty payment tables retain numeric column types.
 - A `DiscountRate` written as a whole number (`0` or `0.0`) no longer fails with a `MethodError` when loading a case.
 - Loading a case no longer empties `system_data.json` when the file holds a value that could not be written back, such as `Infinity`.
 - Time-domain reduction now keeps `settings/benders_settings.json` and files named inside `case_settings.json`. The reduced case used to fall back to default Benders settings without saying so.
@@ -45,6 +52,7 @@ and this project follows Julia package versioning through `Project.toml` release
 
 ### Changed
 
+- Add flow credits directly to edge variable costs and use the existing objective discounting. Calculate separate payment reports from solved flows without retaining extra JuMP payment expressions.
 - Variable O&M cost on a `BidirectionalEdge` is now charged on |flow| via its `flow_pos`/`flow_neg` pair, instead of on the net flow; the `VariableOM` cost outputs follow the same rule.
 - A non-zero `variable_om_cost` on a storage component is now an error, since storage variable O&M never entered the objective. Put it on the charge or discharge edge.
 - A negative `variable_om_cost` on a unidirectional edge (including edges with unit commitment) is now a credit per unit of flow in the objective and the `VariableOM` cost outputs, instead of being ignored. A negative `variable_om_cost` on a `BidirectionalEdge` is an error, since it is charged on |flow|.
@@ -81,6 +89,7 @@ and this project follows Julia package versioning through `Project.toml` release
 
 - Synced the tutorials with MacroEnergyExamples.jl: added Tutorial 3 (a three-zone multisector showcase) and a Benders decomposition section in Tutorial 1, and updated the code in Tutorials 0-2 to the current API (`scaling` argument of the result functions, `resource_type` output column, sign of storage charge flows).
 - Fixed the Tutorial 2 asset diagrams, which did not load on the deployed site, and a table-of-contents entry pointing to a tutorial page that does not exist.
+- Clarified edge-specific flow-credit inputs for assets with multiple edges.
 
 ## [0.3.0 - rc] - 2026-10-14
 

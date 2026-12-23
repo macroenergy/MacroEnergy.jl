@@ -212,6 +212,9 @@ File names are shown with the default `.csv` extension. With [`OutputSettings.Fo
 | [`costs_by_zone.csv`](@ref "manual-outputs-costs-breakdown-zone") | Discounted cost breakdown by zone and cost category | Always |
 | [`undiscounted_costs_by_type.csv`](@ref "manual-outputs-costs-breakdown") | Undiscounted cost breakdown by asset type and cost category | Always |
 | [`undiscounted_costs_by_zone.csv`](@ref "manual-outputs-costs-breakdown-zone") | Undiscounted cost breakdown by zone and cost category | Always |
+| [`flow_credits.csv`](@ref manual-outputs-flow_credit) | Nonnegative flow credit payments by resource and eligible edge; follows `OutputSettings.Format.Costs` | `OutputSettings.Write.Costs = true` (default); no payment rows when all rates are zero |
+| [`investment_credits.csv`](@ref manual-outputs-investment_credit) | Investment credits by resource and credited component; follows `OutputSettings.Format.Costs` | `OutputSettings.Write.Costs = true` (default); no rows when all rates are zero |
+| [`investment_credit_budgets.csv`](@ref manual-outputs-investment_credit-budgets) | Budget, credit used, utilization and shadow price of each investment credit budget; follows `OutputSettings.Format.Costs` | `OutputSettings.Write.Costs = true` (default); a period without a budget gets one uncapped row |
 | [`flows.csv`](@ref "manual-outputs-flows") | Commodity flow for every edge at every representative time step | Always |
 | [`time_weights.csv`](@ref "manual-outputs-time-weights") | Representative period weights mapping each time step to its full-year equivalent hours | Always |
 | [`settings.json`](@ref "manual-outputs-settings-output") | Snapshot of all the settings used for the run | Always |

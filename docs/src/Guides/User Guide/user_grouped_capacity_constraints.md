@@ -12,6 +12,8 @@ Macro provides three grouped constraints:
 | `MinCapacityConstraint` | total installed `capacity` | $\sum \mathrm{capacity} \geq \mathrm{value}$ |
 | `MaxNewCapacityConstraint` | total `new_capacity` | $\sum \mathrm{new\_capacity} \leq \mathrm{value}$ |
 
+The same `constraints` blocks also accept an [`InvestmentCreditBudgetConstraint`](@ref investment_credit_budget), which caps the investment credit of new capacity rather than the capacity itself.
+
 ## Configuration shape
 
 Each grouped constraint uses an object payload in a `constraints` block. Each named group specifies
