@@ -16,6 +16,8 @@ using MacroEnergy
             (GasStorage, 4, 6),
             (HydroRes, 3, 3),
             (CO2Injection, 2, 2),
+            (FlexDemand, 1, 2),
+            (FlexDemand{Electricity}, 1, 2),
         )
             @testset "$asset_type" begin
                 diagram = mermaid_diagram(asset_type)
@@ -35,6 +37,18 @@ using MacroEnergy
         @test !isnothing(connection)
         if !isnothing(connection)
             @test connection[1] != connection[2]
+        end
+    end
+
+    @testset "A diagram as the first call registers the commodities" begin
+        registry = MacroEnergy.COMMODITY_TYPES
+        saved = copy(registry)
+        empty!(registry)
+        try
+            @test startswith(mermaid_diagram(FlexDemand{Electricity}), "```mermaid")
+            @test haskey(registry, :Electricity)
+        finally
+            merge!(empty!(registry), saved)
         end
     end
 

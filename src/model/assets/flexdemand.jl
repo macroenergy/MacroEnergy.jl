@@ -222,3 +222,22 @@ function operation_model!(a::FlexDemand, model::Model)
     delete_lower_bound.(storage_level(a.storage))
     return nothing
 end
+
+# The three parameters have no defaults, and both edges need the same node with an hourly demand.
+function set_diagram_data!(::Type{<:FlexDemand}, data::AbstractDict{Symbol,Any}, system::System)
+    data[:flexible_demand_energy_eff] = 1.0
+    data[:max_flexible_demand_delay] = 0
+    data[:max_flexible_demand_advance] = 0
+    commodity_symbol = Symbol(data[:storage][:commodity])
+    node = Node{commodity_types()[commodity_symbol]}(;
+        id = :diagram_demand_node,
+        timedata = system.time_data[commodity_symbol],
+        constraints = [BalanceConstraint()],
+        balance_data = Dict(:demand => BalanceData()),
+        demand = [1.0],
+    )
+    add!(system, node)
+    data[:edges][:defer_edge][:end_vertex] = node.id
+    data[:edges][:serve_edge][:start_vertex] = node.id
+    return nothing
+end
