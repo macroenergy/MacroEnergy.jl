@@ -159,6 +159,10 @@ function mermaid_parse_vertices!(diagram::String, styling::String, asset_type::T
     return (diagram, styling, components, vertex_name)
 end
 
+# Called before `make` builds the placeholder asset of a diagram. An asset whose defaults are not enough for `make`
+# adds a method that fills in the rest.
+set_diagram_data!(::Type{<:AbstractAsset}, data::AbstractDict{Symbol,Any}, system) = nothing
+
 function mermaid_diagram(asset_type::Type{<:AbstractAsset}; orientation::String="TB")
     if isa(asset_type, UnionAll)
         UNIONALL_TYPE = true
@@ -191,7 +195,7 @@ function mermaid_diagram(asset_type::Type{<:AbstractAsset}; orientation::String=
     end
     if UNIONALL_TYPE || !isempty(asset_type.parameters)
         c = UNIONALL_TYPE ? Commodity : asset_type.parameters[1]
-        COMMODITY_TYPES[:Commodity] = Commodity
+        commodity_types()[:Commodity] = Commodity
         s.time_data[typesymbol(c)] = TimeData{c}(; time_interval = 1:1)
         replace_key(data, :commodity, string(typesymbol(c)))
     end
@@ -203,6 +207,7 @@ function mermaid_diagram(asset_type::Type{<:AbstractAsset}; orientation::String=
             edge_data[endpoint] = location.id
         end
     end
+    set_diagram_data!(asset_type, data, s)
     tmp = (!UNIONALL_TYPE && !isempty(asset_type.parameters)) ? make(asset_type.name.wrapper, data, s) : make(asset_type, data, s)
     for (field_name, details) in components
         details[:id] = getfield(tmp, field_name).id
