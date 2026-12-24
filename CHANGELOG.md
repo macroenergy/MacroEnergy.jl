@@ -17,6 +17,7 @@ and this project follows Julia package versioning through `Project.toml` release
 
 ### Fixed
 
+- Multi-period Benders runs now report `existing_capacity` for edges and storage using the same best feasible planning solution as `capacity`.
 - A `DiscountRate` written as a whole number (`0` or `0.0`) no longer fails with a `MethodError` when loading a case.
 - Loading a case no longer empties `system_data.json` when the file holds a value that could not be written back, such as `Infinity`.
 - Time-domain reduction now keeps `settings/benders_settings.json` and files named inside `case_settings.json`. The reduced case used to fall back to default Benders settings without saying so.

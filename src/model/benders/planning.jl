@@ -150,6 +150,7 @@ end
 function update_with_planning_solution!(g::AbstractStorage, planning_variable_values::Dict)
 
     if has_capacity(g)
+        g.existing_capacity = value(x -> planning_variable_values[name(x)], g.existing_capacity)
         g.capacity = planning_variable_values[name(g.capacity)]
         g.new_capacity = value(x->planning_variable_values[name(x)], g.new_capacity)
         g.retired_capacity = value(x->planning_variable_values[name(x)], g.retired_capacity)
@@ -174,6 +175,7 @@ function update_with_planning_solution!(g::AbstractStorage, planning_variable_va
 end
 function update_with_planning_solution!(e::AbstractEdge, planning_variable_values::Dict)
     if has_capacity(e)
+        e.existing_capacity = value(x -> planning_variable_values[name(x)], e.existing_capacity)
         e.capacity = planning_variable_values[name(e.capacity)]
         e.new_capacity = value(x->planning_variable_values[name(x)], e.new_capacity)
         e.retired_capacity = value(x->planning_variable_values[name(x)], e.retired_capacity)

@@ -17,6 +17,30 @@ import MacroEnergy: Node, Electricity, TimeData, System
 
 function test_benders_output_utilities()
 
+    @testset "Benders uses the incumbent for existing capacity" begin
+        # No optimizer: evaluating a previous-period variable must use the supplied solution.
+        model = Model()
+        @variable(model, previous)
+        @variable(model, current)
+        solution = Dict(name(previous) => 12.0, name(current) => 20.0)
+        for (opening, expected) in ((7, 7), (7.5, 7.5), (previous, 12.0), (previous + 2.0, 14.0))
+            td = TimeData{Electricity}(time_interval = 1:1, period_index = opening isa Real ? 1 : 2)
+            node = Node{Electricity}(id = :bus, timedata = td)
+            storage = MacroEnergy.Storage{Electricity}(id = :store, timedata = td)
+            edge = MacroEnergy.UnidirectionalEdge{Electricity}(
+                id = :discharge, timedata = td, start_vertex = storage, end_vertex = node,
+                has_capacity = true,
+            )
+            for obj in (storage, edge)
+                obj.existing_capacity = opening
+                obj.capacity = current
+                MacroEnergy.update_with_planning_solution!(obj, solution)
+                @test obj.existing_capacity === expected
+                @test obj.capacity == 20.0
+            end
+        end
+    end
+
     @testset "SubproblemsData Iteration" begin
         subproblem_results(w) = (
             flows = DataFrame(subproblem = [w]),
