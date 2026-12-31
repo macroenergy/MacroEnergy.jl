@@ -37,6 +37,17 @@ MacroEnergy.select_assets
 MacroEnergy.build_grouped_capacity_constraints
 ```
 
+## Carbon intensity constraint
+
+```@docs
+MacroEnergy.CarbonIntensityConstraint
+MacroEnergy.CarbonIntensityConstraintConfig
+MacroEnergy.CarbonIntensityGroup
+MacroEnergy.CarbonIntensityProducer
+MacroEnergy.carbon_intensity_components
+MacroEnergy.add_model_constraint!(ct::CarbonIntensityConstraint, system::MacroEnergy.System, model::Model)
+```
+
 ## Grouped capacity constraint methods
 
 ```@docs

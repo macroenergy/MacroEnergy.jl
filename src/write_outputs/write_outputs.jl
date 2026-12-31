@@ -241,6 +241,7 @@ function _write_benders_period_outputs(
         end
 
         write_duals(results_dir, system, scaling, var_cost_discount)
+        write_carbon_intensity(results_dir, system, bm, scaling, var_cost_discount)
     end
 
     # Full time series reconstruction (if enabled and TDR is used)
@@ -318,6 +319,7 @@ function write_period_outputs(
     if output_enabled(system, :Duals)
         ensure_duals_available!(model)
         write_duals(results_dir, system, scaling, var_cost_discount)
+        write_carbon_intensity(results_dir, system, scaling, var_cost_discount)
     end
 
     # Full time series reconstruction (if enabled and TDR is used)

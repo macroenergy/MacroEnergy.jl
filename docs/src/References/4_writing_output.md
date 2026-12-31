@@ -103,6 +103,14 @@ MacroEnergy.get_capex
 MacroEnergy.write_capacity_summary
 ```
 
+## `write_carbon_intensity`
+
+```@docs
+MacroEnergy.write_carbon_intensity
+MacroEnergy.carbon_intensity_totals
+MacroEnergy.collect_carbon_intensity_totals
+```
+
 ## `write_co2_cap_duals`
 ```@docs
 MacroEnergy.write_co2_cap_duals
