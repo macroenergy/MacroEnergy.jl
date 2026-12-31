@@ -53,7 +53,8 @@ A group covers one commodity. Use a second group for a second product, such as h
 **Producers.** Only the assets listed in `producers` count, and only when their output edge ends at a node
 inside the group. Macro finds their CO₂ edges: CO₂ sent to a node is an emission, and CO₂ drawn from a node,
 for example by BECCS, is a removal that offsets the group's emissions. `CO2Captured` flows are not
-emissions. Batteries and gas storage are not producers, and selecting one is an error.
+emissions. Batteries and gas storage are not producers, and selecting one is an error. If an asset makes more than
+one product, such as heat and power, all of its emissions count towards the group.
 
 **Imports and exports.** Macro finds these itself, from the group's commodity and the `location` of the nodes:
 
@@ -64,6 +65,25 @@ emissions. Batteries and gas storage are not producers, and selecting one is an 
 If something can import and no intensity applies to it, Macro stops with an error that names it. It also
 stops if a node it needs to place has no `location`. Imports and exports are measured where they
 enter the link, before losses.
+
+## Different intensities for different imports
+
+`import_intensity` applies to all imports of the group. Use `import_intensity_overrides` to give a link or supply
+node its own value, for example when the group imports from regions with different power mixes. Here only `MA` is
+regulated, and it can import from both `CT` and `ME`:
+
+```json
+"locations": ["MA"],
+"import_intensity": 0.38,
+"import_intensity_overrides": { "MA_to_ME": 0.67 }
+```
+
+Imports over the link `MA_to_ME` are charged at 0.67 t/MWh, and all other imports at 0.38 t/MWh.
+
+- The key is the asset ID of the link, or the ID of a node with supply segments. The value applies to flow into the
+  group, whichever way the link was defined.
+- `import_intensity` can be left out if every link and supply node that can import has its own value.
+- An ID that matches no link into the group and no supply node inside it is an error.
 
 ## Choosing `export_intensity`
 
@@ -114,9 +134,3 @@ Macro writes `carbon_intensity.csv` (see [Carbon Intensity](@ref "manual-outputs
 emissions, production, trade, achieved intensity and shadow price of each group. The constraint works with
 the monolithic, myopic and Benders solution modes. There is no slack variable: if the target cannot be met,
 the model is infeasible. Macro gives a warning if the results of a group do not meet its target.
-
-!!! warning "Benders with HiGHS"
-    With HiGHS, an infeasible Benders subproblem may be treated as solved, which could give wrong results. With HiGHS,
-    set `IncludeSubproblemSlacksAutomatically` to `true` in `BendersSettings`, and check that the warning above
-    does not appear. The slack variables are priced from the highest operating cost in the model, so give the
-    demand nodes a high price for unserved demand (`price_nsd`).
