@@ -76,6 +76,7 @@ with_logger(test_logger) do
             include("asset_tests/test_max_capacity_system.jl")
             include("asset_tests/test_min_capacity_system.jl")
             include("asset_tests/test_max_new_capacity_system.jl")
+            include("asset_tests/test_carbon_intensity_system.jl")
         end
     end
 
@@ -105,6 +106,10 @@ with_logger(test_logger) do
 
     Test.@testset verbose = true "Myopic Functionality" begin
         include("test_myopic.jl")
+    end
+
+    Test.@testset verbose = true "Carbon Intensity Constraint" begin
+        include("test_carbon_intensity_case.jl")
     end
 
     Test.@testset verbose = true "Container Types and Accessors" begin

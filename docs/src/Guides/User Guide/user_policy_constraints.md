@@ -5,6 +5,8 @@ Currently, Macro supports two types of policy constraints:
 - **CO₂ cap constraint**
 - **CO₂ storage annual constraint**
 
+A third policy constraint, a limit on emissions per unit of product supplied, is set for groups of assets instead of a node. See [Carbon Intensity Standards](@ref).
+
 The units of both constraints are determined by the stoichiometric balances used in assets with CO₂ emissions or injection to a CO₂ capture node.
 
 The following sections describe the steps to add these constraints to a system:

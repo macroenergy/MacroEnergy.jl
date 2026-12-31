@@ -256,5 +256,12 @@ function get_policy_constraints_to_relax(system::System)
             end
         end
     end 
+    for c in system.constraints
+        if isa(c, CarbonIntensityConstraint)
+            for group_constraints in values(c.constraint_ref), constraint in group_constraints
+                push!(policy_constraints, constraint)
+            end
+        end
+    end
     return policy_constraints
 end

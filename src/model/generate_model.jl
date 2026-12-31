@@ -248,11 +248,20 @@ function planning_model!(system::System, model::Model)
         planning_model!(asset, model)
     end
 
+    for constraint in system.constraints
+        planning_model!(constraint, system, model)
+    end
+
     add_constraints_by_type!(system, model, PlanningConstraint)
 
 end
 
 function planning_model!(g, model::Model)
+    return nothing
+end
+
+# System-level constraints that need planning variables of their own (e.g. policy budgets) add methods
+function planning_model!(::AbstractTypeConstraint, ::System, ::Model)
     return nothing
 end
 
@@ -298,6 +307,14 @@ function add_linking_variables!(system::System, model::Model)
     for asset in system.assets
         add_linking_variables!(asset, model)
     end
+
+    for constraint in system.constraints
+        add_linking_variables!(constraint, system, model)
+    end
+end
+
+function add_linking_variables!(::AbstractTypeConstraint, ::System, ::Model)
+    return nothing
 end
 
 function add_linking_variables!(a::AbstractAsset, model::Model)

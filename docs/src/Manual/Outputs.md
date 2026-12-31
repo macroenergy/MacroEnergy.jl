@@ -173,7 +173,7 @@ Supported keys: `Capacity`, `CapacitySummary`, `Capex`, `Costs`, `Curtailment`, 
 }
 ```
 
-Supported keys are the same as for `Format`, plus `FullTimeseries` (see [Full Time Series Setting](@ref "manual-outputs-settings")). `Duals` covers `balance_duals` and `co2_cap_duals`. Switching it off also skips the extra solve that Macro runs to compute duals when the model has integer variables. Switching off an output also skips its file in `full_time_series/`. `Costs` covers all six cost files (discounted and undiscounted, totals and breakdowns by type and zone).
+Supported keys are the same as for `Format`, plus `FullTimeseries` (see [Full Time Series Setting](@ref "manual-outputs-settings")). `Duals` covers `balance_duals`, `co2_cap_duals` and `carbon_intensity`. Switching it off also skips the extra solve that Macro runs to compute duals when the model has integer variables. Switching off an output also skips its file in `full_time_series/`. `Costs` covers all six cost files (discounted and undiscounted, totals and breakdowns by type and zone).
 
 Every period of a multi-period case writes the same outputs.
 
@@ -221,6 +221,7 @@ File names are shown with the default `.csv` extension. With [`OutputSettings.Fo
 | [`non_served_demand.csv`](@ref "manual-outputs-nsd") | Non-served demand for every node with NSD variables at every representative time step | System has nodes with NSD variables |
 | [`balance_duals.csv`](@ref "manual-outputs-duals-balance") | Shadow prices of commodity balance constraints (locational marginal prices) | `OutputSettings.Write.Duals = true` (default) |
 | [`co2_cap_duals.csv`](@ref "manual-outputs-duals-co2") | Shadow prices of CO₂ cap constraints (carbon prices) | `OutputSettings.Write.Duals = true` (default) |
+| [`carbon_intensity.csv`](@ref "manual-outputs-duals-intensity") | Achieved intensity and shadow price of carbon intensity standards | System has a `CarbonIntensityConstraint` and `OutputSettings.Write.Duals = true` (default) |
 | [`<case_name>.log`](@ref "manual-outputs-log-file") | Plain-text log of all messages emitted during the run | `log_to_file = true` (default) |
 | [`full_time_series/`](@ref "manual-outputs-full-timeseries") | Expanded time-series outputs covering all `TotalHoursModeled` hours | `OutputSettings.Write.FullTimeseries = true` and TDR used |
 | [`benders_convergence.csv`](@ref "manual-outputs-benders") | Benders decomposition convergence metrics per iteration | Benders algorithm only |
@@ -287,6 +288,7 @@ The following functions write output files. They are called automatically by `ru
 | [`write_losses`](@ref) | `edge_losses.csv` |
 | [`write_non_served_demand`](@ref) | `non_served_demand.csv` |
 | [`write_duals`](@ref) | `balance_duals.csv`, `co2_cap_duals.csv` |
+| [`write_carbon_intensity`](@ref MacroEnergy.write_carbon_intensity) | `carbon_intensity.csv` |
 | [`write_full_timeseries`](@ref) | `full_time_series/` |
 | [`write_time_weights`](@ref) | `time_weights.csv` |
 

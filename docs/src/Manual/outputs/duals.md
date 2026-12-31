@@ -2,18 +2,19 @@
 
 ## Contents
 
-[Overview](@ref "manual-outputs-duals-overview") | [Balance Duals](@ref "manual-outputs-duals-balance") | [CO₂ Cap Duals](@ref "manual-outputs-duals-co2") | [Configuration](@ref "manual-outputs-duals-configuration") | [Assumptions](@ref "manual-outputs-duals-assumptions") | [Examples](@ref "manual-outputs-duals-examples") | [See Also](@ref "manual-outputs-duals-see-also")
+[Overview](@ref "manual-outputs-duals-overview") | [Balance Duals](@ref "manual-outputs-duals-balance") | [CO₂ Cap Duals](@ref "manual-outputs-duals-co2") | [Carbon Intensity](@ref "manual-outputs-duals-intensity") | [Configuration](@ref "manual-outputs-duals-configuration") | [Assumptions](@ref "manual-outputs-duals-assumptions") | [Examples](@ref "manual-outputs-duals-examples") | [See Also](@ref "manual-outputs-duals-see-also")
 
 ## [Overview](@id manual-outputs-duals-overview)
 
-**Files:** `balance_duals.csv`, `co2_cap_duals.csv`
+**Files:** `balance_duals.csv`, `co2_cap_duals.csv`, `carbon_intensity.csv`
 
-**Condition:** Both files are written only when `OutputSettings.Write.Duals` is `true` (the default) in `case_settings.json`.
+**Condition:** The files are written only when `OutputSettings.Write.Duals` is `true` (the default) in `case_settings.json`.
 
-Dual values (also called shadow prices or Lagrange multipliers) are the marginal costs associated with binding constraints in the optimization. Macro exports duals for two types of constraints:
+Dual values (also called shadow prices or Lagrange multipliers) are the marginal costs associated with binding constraints in the optimization. Macro exports duals for three types of constraints:
 
 1. **`balance_duals.csv`** — shadow prices of the commodity balance equations at every node (locational marginal prices)
 2. **`co2_cap_duals.csv`** — shadow prices of CO₂ cap constraints (carbon prices)
+3. **`carbon_intensity.csv`** — achieved intensity and shadow price of each carbon intensity standard
 
 !!! note "LP relaxation required for duals"
     Dual values are only available for linear programs (LPs). If your model uses integer variables (e.g., `integer_decisions = true` on any edge, or unit commitment), the LP relaxation duals will be used.
@@ -65,13 +66,35 @@ CO₂ cap duals are the shadow prices of CO₂ cap budget constraints. In power 
 - **`CO2_Shadow_Price`** is the carbon price implied by the model. If the CO₂ cap is non-binding, this value is `0.0`. A non-zero value indicates that the cap is binding.
 - **`CO2_Slack`** is filled when the CO₂ cap is modeled as a soft constraint (with slack variables and a penalty). Multiplying the reported slack by the node's `price_unmet_policy` in input units gives the penalty for one operating year. The detailed cost outputs report this penalty under `UnmetPolicyPenalty`. The undiscounted total multiplies the annual penalty by the number of years in the investment period. The discounted total reports the present value of those annual penalties at the start of the case.
 
+## [Carbon Intensity](@id manual-outputs-duals-intensity)
+
+### File: `carbon_intensity.csv`
+
+Results of each product group of a [`CarbonIntensityConstraint`](@ref). The file is written only when the system has this constraint. See [Carbon Intensity Standards](@ref).
+
+### Columns
+
+| Column | Type | Description |
+|---|---|---|
+| `Group` | String | Name of the product group |
+| `Target` | Float64 | Target intensity (e.g. t/MWh) |
+| `Emissions` | Float64 | Net CO₂ emissions of the producing assets |
+| `Import_Emissions` | Float64 | Emissions attributed to imports |
+| `Export_Emissions` | Float64 | Emissions deducted for exports |
+| `Production` | Float64 | Gross output of the producing assets |
+| `Imports`, `Exports` | Float64 | Product crossing the boundary of the group's locations, including supply segments of nodes inside it as imports |
+| `Carbon_Intensity` | Float64 | Net emissions divided by net supply |
+| `Shadow_Price` | Float64 | (Discounted) marginal cost of tightening the group's emissions budget by 1 tonne; `0.0` if the standard is non-binding |
+
+Quantities are weighted totals over the period.
+
 ## [Configuration](@id manual-outputs-duals-configuration)
 
 | Setting | File | Default | Effect |
 |---|---|---|---|
-| `OutputSettings.Write.Duals` | `case_settings.json` | `true` | Set to `false` to skip writing both `balance_duals.csv` and `co2_cap_duals.csv`, and the extra solve that computes duals for models with integer variables. See [Selecting Outputs](@ref "manual-outputs-selecting"). |
+| `OutputSettings.Write.Duals` | `case_settings.json` | `true` | Set to `false` to skip writing `balance_duals.csv`, `co2_cap_duals.csv` and `carbon_intensity.csv`, and the extra solve that computes duals for models with integer variables. See [Selecting Outputs](@ref "manual-outputs-selecting"). |
 | `DualExportsEnabled` | `case_settings.json` | — | **Deprecated**: use `OutputSettings.Write.Duals` instead. Still accepted with a deprecation warning. |
-| `OutputSettings.Format` (or `OutputSettings.Format.Duals`) | `case_settings.json` | `"csv"` | Set to `"csv.gz"` or `"parquet"` to write both files compressed (`.csv.gz` or `.parquet`). See [Output Format and Size](@ref "manual-outputs-format"). |
+| `OutputSettings.Format` (or `OutputSettings.Format.Duals`) | `case_settings.json` | `"csv"` | Set to `"csv.gz"` or `"parquet"` to write the files compressed (`.csv.gz` or `.parquet`). See [Output Format and Size](@ref "manual-outputs-format"). |
 | `OutputSettings.SignificantDigits` | `case_settings.json` | `null` | Set to an integer to round `balance_duals` to that many significant digits before writing. |
 | `OutputSettings.Write.FullTimeseries` | `case_settings.json` | `false` | When `true` and TDR is active, also write full-year `balance_duals.csv` to `full_time_series/balance_duals.csv`. |
 
